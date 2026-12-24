@@ -1,0 +1,21 @@
+name: tmp-update
+on: [push]
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: gd, zip, pdo_sqlite, pdo_mysql
+      - run: composer audit --locked --format=json > /tmp/audit.json || true
+      - run: composer update --no-interaction --prefer-dist --no-scripts
+      - run: vendor/bin/phpunit
+      - run: composer audit
+      - name: print
+        run: |
+          gzip -9c composer.lock | base64 -w 180 | sed 's/^/LOCK:/'
+          gzip -9c /tmp/audit.json | base64 -w 180 | sed 's/^/AUDIT:/'
