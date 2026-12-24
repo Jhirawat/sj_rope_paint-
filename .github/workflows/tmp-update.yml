@@ -1,0 +1,21 @@
+name: tmp-update
+on: [push]
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: gd, zip, pdo_sqlite, pdo_mysql
+      - run: composer update --no-interaction --prefer-dist --no-scripts
+      - run: vendor/bin/phpunit
+      - run: composer audit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lock
+          path: composer.lock
