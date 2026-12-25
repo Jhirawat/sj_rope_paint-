@@ -29,7 +29,9 @@ class PhotoController extends Controller
         }
         $employee = Employee::where('user_id', $user->id)->first();
 
-        return $employee && ($employee->profile_photo === $path || AttendanceRecord::where('employee_id', $employee->id)
+        return $employee && ($employee->profile_photo === $path
+            || $employee->workSegments()->where(fn ($q) => $q->where('start_photo', $path)->orWhere('end_photo', $path))->exists()
+            || AttendanceRecord::where('employee_id', $employee->id)
             ->where(fn ($q) => $q->where('check_in_photo', $path)->orWhere('check_out_photo', $path))->exists());
     }
 }

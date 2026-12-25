@@ -3,9 +3,8 @@ namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Models\{Employee,AttendanceRecord,AdvancePayment,PayrollPeriod,PayrollItem,WorkOrder,AdminNotification,DailyWorkSummary};
-use App\Support\{PrivatePhotos,TimeClock};
+use App\Support\{Payroll,PrivatePhotos,TimeClock};
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class StaffPortalController extends Controller
 {
@@ -19,27 +18,23 @@ class StaffPortalController extends Controller
         $today = today(); $period = $this->currentPeriod();
         $attendance = AttendanceRecord::where('employee_id',$employee->id)->whereDate('work_date',$today)->first();
         $advanceTotal = AdvancePayment::where('employee_id',$employee->id)->whereBetween('request_date',[$period['start'],$period['end']])->whereIn('status',['pending','approved','paid'])->sum('amount');
-        $workDays = $employee->dailyWorkSummaries()->whereBetween('work_date',[$period['start'],$period['end']])->sum('work_unit');
-        $gross = $workDays * (float)$employee->daily_wage;
+        $pay = Payroll::totals($employee, Payroll::days($period['start'], $period['end'], $employee->id)[$employee->id] ?? []);
+        $hours = Payroll::hours($pay['total']); $gross = $pay['gross'];
         $latestAdvances = $employee->advancePayments()->latest('request_date')->take(5)->get();
         $myTeamIds = $employee->teams()->pluck('work_teams.id');
         $myWorkOrders = WorkOrder::whereIn('work_team_id',$myTeamIds)->orWhere('team_leader','like','%'.$employee->nickname.'%')->orWhere('team_members','like','%'.$employee->nickname.'%')->latest()->take(5)->get();
         $lateCount = AttendanceRecord::where('employee_id',$employee->id)->whereBetween('work_date',[$period['start'],$period['end']])->where('is_late',1)->count();
         $absentCount = DailyWorkSummary::where('employee_id',$employee->id)->whereBetween('work_date',[$period['start'],$period['end']])->where('day_status','absent')->count();
-        return view('staff.dashboard', compact('employee','attendance','period','advanceTotal','workDays','gross','latestAdvances','myWorkOrders','lateCount','absentCount'));
+        return view('staff.dashboard', compact('employee','attendance','period','advanceTotal','hours','gross','latestAdvances','myWorkOrders','lateCount','absentCount'));
     }
     public function checkIn(Request $request)
     {
         $employee = $this->employee(); abort_unless($employee, 404);
         $data = $request->validate(['photo'=>'required|image|mimes:jpg,jpeg,png,webp|max:5120','latitude'=>'nullable|numeric','longitude'=>'nullable|numeric','note'=>'nullable|string|max:500']);
         $today = today()->toDateString();
-        if (AttendanceRecord::where('employee_id',$employee->id)->whereDate('work_date',$today)->whereNull('check_out_at')->exists()) return back()->withErrors('วันนี้เข้างานแล้ว หากต้องการแก้ไขให้แจ้งหัวหน้าช่างหรือ Admin');
         $path = $request->file('photo')?->store('staff/checkins',PrivatePhotos::DISK);
-        $checkInAt = now(); $lateLimit = now()->setTime(7,30,0); $isLate = $checkInAt->greaterThan($lateLimit); $lateMinutes = $isLate ? $lateLimit->diffInMinutes($checkInAt) : 0;
-        DB::transaction(function () use ($employee, $today, $checkInAt, $path, $data, $isLate, $lateMinutes) {
-        AttendanceRecord::updateOrCreate(['employee_id'=>$employee->id,'work_date'=>$today], ['check_in_at'=>$checkInAt,'check_in_photo'=>$path,'check_in_latitude'=>$data['latitude'] ?? null,'check_in_longitude'=>$data['longitude'] ?? null,'is_late'=>$isLate,'late_minutes'=>$lateMinutes,'status'=>'checked_in','note'=>$data['note'] ?? null]);
-        TimeClock::syncLateWarnings($employee->id, $today);
-        });
+        $record = TimeClock::start($employee, now(), ['check_in_photo'=>$path,'check_in_latitude'=>$data['latitude'] ?? null,'check_in_longitude'=>$data['longitude'] ?? null,'note'=>$data['note'] ?? null]);
+        $isLate = $record->wasRecentlyCreated && $record->is_late; $lateMinutes = $record->late_minutes;
         if ($isLate) AdminNotification::create(['type'=>'staff_late','title'=>'พนักงานเข้างานสาย','message'=>$employee->name.' เข้างานสาย '.$lateMinutes.' นาที','url'=>route('admin.attendance.index',['date'=>$today])]);
         return back()->with('success',$isLate ? 'บันทึกเข้างานแล้ว: วันนี้เข้าสาย '.$lateMinutes.' นาที' : 'บันทึกเข้างานเรียบร้อย');
     }
@@ -51,7 +46,7 @@ class StaffPortalController extends Controller
         if (!$attendance || !$attendance->check_in_at) return back()->withErrors('ยังไม่ได้เข้างานวันนี้');
         if ($attendance->check_out_at) return back()->withErrors('วันนี้ออกงานแล้ว');
         $path = $request->file('photo')?->store('staff/checkouts',PrivatePhotos::DISK);
-        $attendance->update(['check_out_at'=>now(),'check_out_photo'=>$path,'check_out_latitude'=>$data['latitude'] ?? null,'check_out_longitude'=>$data['longitude'] ?? null,'status'=>'checked_out','note'=>trim(($attendance->note ? $attendance->note."\n" : '').($data['note'] ?? ''))]);
+        TimeClock::stop($attendance, now(), ['check_out_photo'=>$path,'check_out_latitude'=>$data['latitude'] ?? null,'check_out_longitude'=>$data['longitude'] ?? null,'note'=>$data['note'] ?? null]);
         return back()->with('success','บันทึกออกงานเรียบร้อย');
     }
     public function advances()
@@ -77,6 +72,7 @@ class StaffPortalController extends Controller
     public function payroll()
     {
         $employee=$this->employee(); abort_unless($employee,404);
+        PayrollPeriod::where('status','draft')->whereHas('items', fn($q)=>$q->where('employee_id',$employee->id))->get()->each(fn($p)=>Payroll::refresh($p));
         $periods=PayrollPeriod::latest('start_date')->take(6)->get();
         $items=PayrollItem::where('employee_id',$employee->id)->with('period')->latest()->get();
         return view('staff.payroll', compact('employee','periods','items'));

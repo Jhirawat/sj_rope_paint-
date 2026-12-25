@@ -10,6 +10,7 @@ class Employee extends Model
     public function payRate(){ return $this->belongsTo(PayRate::class,'default_pay_rate_id'); }
     public function attendanceRecords(){ return $this->hasMany(AttendanceRecord::class); }
     public function dailyWorkSummaries(){ return $this->hasMany(DailyWorkSummary::class); }
+    public function workSegments(){ return $this->hasMany(WorkSegment::class); }
     public function advancePayments(){ return $this->hasMany(AdvancePayment::class); }
     public function teams(){ return $this->belongsToMany(WorkTeam::class,'employee_work_team')->withPivot('role_in_team')->withTimestamps(); }
 }

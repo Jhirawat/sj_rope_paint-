@@ -2,11 +2,77 @@
 
 namespace App\Support;
 
-use App\Models\{AttendanceRecord, StaffWarning};
+use App\Models\{AttendanceRecord, DailyWorkSummary, Employee, StaffWarning, WorkSegment};
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
+/** The only place that writes clock times. */
 class TimeClock
 {
+    /** Starts a spell of work. A second one on the same day is a restart after a stop. */
+    public static function start(Employee $employee, Carbon $at, array $details = []): AttendanceRecord
+    {
+        return DB::transaction(function () use ($employee, $at, $details) {
+            Employee::lockForUpdate()->find($employee->id);
+            $date = $at->toDateString();
+            $record = AttendanceRecord::where('employee_id', $employee->id)->whereDate('work_date', $date)->first();
+            $segments = WorkSegment::where('employee_id', $employee->id)->whereDate('work_date', $date)->get();
+            if ($record && ! $record->check_out_at) {
+                throw ValidationException::withMessages(['work_date' => 'วันนี้เข้างานแล้ว หากต้องการแก้ไขให้แจ้งหัวหน้าช่างหรือ Admin']);
+            }
+            if ($record && $record->check_out_at->gt($at)) {
+                throw ValidationException::withMessages(['work_date' => 'เวลาเริ่มต้องไม่ก่อนเวลาออกงานช่วงก่อนหน้า']);
+            }
+            if ($record && $segments->isEmpty()) {
+                // The first spell was kept before spells existed.
+                WorkSegment::create(['employee_id' => $employee->id, 'work_order_id' => $record->work_order_id, 'work_date' => $date, 'started_at' => $record->check_in_at, 'ended_at' => $record->check_out_at]);
+            }
+            WorkSegment::create(['employee_id' => $employee->id, 'work_order_id' => $details['work_order_id'] ?? null, 'work_date' => $date, 'started_at' => $at, 'start_photo' => $details['check_in_photo'] ?? null]);
+            if ($record) {
+                $record->update(['check_out_at' => null, 'status' => 'checked_in', 'note' => self::note($record, $details['note'] ?? null)]);
+            } else {
+                $record = AttendanceRecord::create($details + ['employee_id' => $employee->id, 'work_date' => $date, 'check_in_at' => $at, 'status' => 'checked_in']);
+            }
+            self::syncLate($record);
+
+            return $record;
+        });
+    }
+
+    public static function stop(AttendanceRecord $record, Carbon $at, array $details = []): void
+    {
+        DB::transaction(function () use ($record, $at, $details) {
+            $record = AttendanceRecord::lockForUpdate()->findOrFail($record->id);
+            if ($record->check_out_at) {
+                throw ValidationException::withMessages(['work_date' => 'รายการนี้ออกงานแล้ว']);
+            }
+            $date = $record->work_date->toDateString();
+            $segment = WorkSegment::where('employee_id', $record->employee_id)->whereDate('work_date', $date)->whereNull('ended_at')->latest('started_at')->first()
+                ?? new WorkSegment(['employee_id' => $record->employee_id, 'work_order_id' => $record->work_order_id, 'work_date' => $date, 'started_at' => $record->check_in_at]);
+            if ($at->toDateString() !== $date || $at->lt($segment->started_at)) {
+                throw ValidationException::withMessages(['work_date' => 'เวลาออกงานต้องอยู่ในวันเดียวกันและไม่ก่อนเวลาเข้างาน']);
+            }
+            $segment->fill(['ended_at' => $at, 'end_photo' => $details['check_out_photo'] ?? null])->save();
+            $record->update(['note' => self::note($record, $details['note'] ?? null), 'check_out_at' => $at, 'status' => 'checked_out'] + $details);
+        });
+    }
+
+    private static function note(AttendanceRecord $record, ?string $more): ?string
+    {
+        return trim($record->note."\n".$more) ?: null;
+    }
+
+    /** Late is measured from the owner's start time. A day stopped by rain or by the site is nobody's fault. */
+    public static function syncLate(AttendanceRecord $record): void
+    {
+        $date = $record->work_date->toDateString();
+        $excused = DailyWorkSummary::where('employee_id', $record->employee_id)->whereDate('work_date', $date)->whereIn('day_status', ['weather_stop', 'site_issue', 'leave'])->exists();
+        $minutes = max(0, WorkRules::minutes($record->check_in_at->format('H:i')) - (new WorkRules)->start);
+        $record->update(['is_late' => ! $excused && $minutes > 0, 'late_minutes' => $excused ? 0 : $minutes]);
+        self::syncLateWarnings($record->employee_id, $date);
+    }
+
     /** Every third late day of a month gives one warning. It is a notice only and never takes money. */
     public static function syncLateWarnings(int $employeeId, string $date): void
     {

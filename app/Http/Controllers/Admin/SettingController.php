@@ -3,6 +3,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\SiteSetting;
+use App\Support\{AuditTrail,WorkRules};
+use Illuminate\Support\Facades\DB;
 
 class SettingController extends Controller
 {
@@ -13,6 +15,7 @@ class SettingController extends Controller
 
     public function update(Request $r)
     {
+        $r->validate(WorkRules::validation(), ['work_end.after'=>'เวลาเลิกงานต้องหลังเวลาเริ่มงาน']);
         $data = $r->except(['_token','_method','logo','favicon','logo_nav_th','logo_nav_en','logo_footer_th','logo_footer_en','logo_light','logo_dark','hero_image','og_image']);
         foreach(['contact_phones','social_links'] as $jsonKey){
             if(isset($data[$jsonKey]) && is_array($data[$jsonKey])){
@@ -40,7 +43,10 @@ class SettingController extends Controller
                 $data[$key]=$r->file($field)->store('site','public');
             }
         }
-        foreach($data as $k=>$v){ SiteSetting::put($k, is_array($v) ? json_encode($v, JSON_UNESCAPED_UNICODE) : $v); }
-        return back()->with('success','บันทึกตั้งค่าเว็บไซต์แล้ว');
+        $rules = array_intersect_key($data, WorkRules::DEFAULTS);
+        $old = SiteSetting::whereIn('key', array_keys($rules))->pluck('value','key')->all();
+        DB::transaction(function () use ($data) { foreach($data as $k=>$v){ SiteSetting::put($k, is_array($v) ? json_encode($v, JSON_UNESCAPED_UNICODE) : $v); } });
+        if($rules) AuditTrail::log('update','work_rules',null,$old,$rules,'แก้เวลางานและอัตราค่าแรง');
+        return back()->with(['success'=>'บันทึกตั้งค่าเว็บไซต์แล้ว'] + array_filter(['warning'=>WorkRules::warning($rules)]));
     }
 }

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\{AttendanceRecord, DailyWorkSummary, Employee, PayrollItem, PayrollPeriod, StaffWarning, User};
+use App\Models\{AttendanceRecord, CompanyHoliday, DailyWorkSummary, Employee, PayrollItem, PayrollPeriod, StaffWarning, User};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -74,6 +74,128 @@ class PayrollTest extends TestCase
         $this->assertSame(1, $line->warning_count);
         $this->assertEquals([0, 2000], [$line->deduction_amount, $line->net_amount]);
         $this->assertEquals(0, StaffWarning::sole()->deduction_units);
+    }
+
+    /** Approves overtime for a day through the admin form. */
+    private function approveOvertime(Employee $worker, string $date, bool $yes = true): void
+    {
+        $this->actingAs($this->admin())->post('/admin/attendance/summary', ['employee_id' => $worker->id, 'work_date' => $date, 'day_status' => 'full_day', 'approve_overtime' => $yes ? '1' : '0'])->assertSessionHasNoErrors();
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('days')]
+    public function test_pay_follows_the_time_really_worked(string $in, string $out, float $pay): void
+    {
+        $worker = $this->worker();
+        $this->clock($worker, '2026-12-02', $in, $out);
+        $this->assertEquals($pay, $this->line($this->period(), $worker)->gross_amount);
+    }
+
+    public static function days(): array
+    {
+        return [
+            'full day' => ['07:30', '16:30', 500],
+            'ten minutes late rounds to the start' => ['07:40', '16:30', 500],
+            'twenty minutes late loses one quarter' => ['07:50', '16:30', 484.38], // 7.75 h x 62.50, rounded up to the satang
+            'time before the start is not counted' => ['06:00', '16:30', 500],
+            'time after the end waits for approval' => ['07:30', '18:30', 500],
+            'leaving at 11:20 counts to 11:30' => ['07:30', '11:20', 250],
+            'afternoon only keeps every hour' => ['13:00', '16:30', 218.75],
+            'nothing in the lunch hour' => ['12:05', '12:50', 0],
+        ];
+    }
+
+    public function test_a_day_can_have_several_spells_of_work(): void
+    {
+        $worker = $this->worker();
+        $this->clock($worker, '2026-12-02', '07:30', '09:30');
+        $this->clock($worker, '2026-12-02', '14:00', '16:30');
+        $this->assertEquals(281.25, $this->line($this->period(), $worker)->gross_amount); // 4.5 h
+        $record = AttendanceRecord::sole();
+        $this->assertSame(['07:30', '16:30'], [$record->check_in_at->format('H:i'), $record->check_out_at->format('H:i')]);
+        $this->assertFalse($record->is_late);
+    }
+
+    public function test_overtime_counts_only_after_an_admin_approves_it(): void
+    {
+        $worker = $this->worker();
+        $this->clock($worker, '2026-12-02', '07:30', '18:30');
+        $period = $this->period();
+        $this->assertEquals(500, $this->line($period, $worker)->gross_amount);
+        $this->approveOvertime($worker, '2026-12-02');
+        $this->assertEquals(687.5, $this->line($period, $worker)->gross_amount); // + 2 h x 62.50 x 1.5
+        $this->clock($worker, '2026-12-02', '19:00', '20:00');
+        $this->assertEquals(687.5, $this->line($period, $worker)->gross_amount, 'Time added later needs its own approval.');
+        $this->approveOvertime($worker, '2026-12-02', false);
+        $this->assertEquals(500, $this->line($period, $worker)->gross_amount);
+    }
+
+    public function test_holidays_and_their_overtime_have_their_own_rates(): void
+    {
+        $worker = $this->worker();
+        CompanyHoliday::create(['holiday_date' => '2026-12-05', 'title_th' => 'วันหยุด', 'type' => 'public_holiday', 'is_active' => true]);
+        CompanyHoliday::create(['holiday_date' => '2026-12-06', 'title_th' => 'นัดหมาย', 'type' => 'work_event', 'is_active' => true]);
+        $this->clock($worker, '2026-12-05', '07:30', '17:30');
+        $this->clock($worker, '2026-12-06', '07:30', '16:30');
+        $this->approveOvertime($worker, '2026-12-05');
+        $this->assertEquals(1687.5, $this->line($this->period(), $worker)->gross_amount); // 1000 + 187.50 + 500
+    }
+
+    public function test_the_owner_sets_the_hours_and_rates_and_is_warned_below_the_minimum(): void
+    {
+        $worker = $this->worker();
+        $this->actingAs($this->admin());
+        $rules = ['work_start' => '08:00', 'work_end' => '17:00', 'break_start' => '12:00', 'break_minutes' => 60, 'ot_rate' => 2, 'holiday_rate' => 2, 'holiday_ot_rate' => 3];
+        $this->patch('/admin/settings', $rules)->assertSessionHasNoErrors()->assertSessionMissing('warning');
+        $this->clock($worker, '2026-12-02', '08:00', '18:00');
+        $this->approveOvertime($worker, '2026-12-02');
+        $this->assertFalse(AttendanceRecord::sole()->is_late);
+        $this->assertEquals(625, $this->line($this->period(), $worker)->gross_amount);
+
+        $this->patch('/admin/settings', ['ot_rate' => 1.25] + $rules)->assertSessionHasNoErrors()->assertSessionHas('warning');
+        $this->patch('/admin/settings', ['work_end' => '07:00'] + $rules)->assertSessionHasErrors('work_end');
+        $this->patch('/admin/settings', ['ot_rate' => 'x'] + $rules)->assertSessionHasErrors('ot_rate');
+    }
+
+    public function test_days_kept_the_old_way_pay_the_same_as_before(): void
+    {
+        $worker = $this->worker();
+        $this->oldDay($worker, '2026-12-01', 1);
+        $this->oldDay($worker, '2026-12-02', 0.75);
+        CompanyHoliday::create(['holiday_date' => '2026-12-02', 'title_th' => 'วันหยุด', 'type' => 'public_holiday', 'is_active' => true]);
+        $this->assertEquals(875, $this->line($this->period(), $worker)->gross_amount);
+    }
+
+    public function test_an_old_paid_period_still_opens_with_the_same_amount(): void
+    {
+        $worker = $this->worker();
+        $this->oldDay($worker, '2026-12-01');
+        $period = $this->period('paid');
+        PayrollItem::create(['payroll_period_id' => $period->id, 'employee_id' => $worker->id, 'daily_wage' => 500, 'work_units' => 4, 'gross_amount' => 2000, 'deduction_amount' => 1000, 'net_amount' => 1000]);
+        $this->assertEquals([2000, 1000, 1000], [$this->line($period, $worker)->gross_amount, $this->line($period, $worker)->deduction_amount, $this->line($period, $worker)->net_amount]);
+        $this->get("/admin/payroll/{$period->id}")->assertSee('4.00 แรง');
+        $this->actingAs($worker->user)->get('/staff/payroll')->assertOk()->assertSee('4.00 แรง');
+        $this->assertStringContainsString('4.00 แรง', $this->actingAs($this->admin())->get("/admin/payroll/{$period->id}/export")->streamedContent());
+    }
+
+    public function test_every_page_shows_the_same_hours_and_pay(): void
+    {
+        $worker = $this->worker();
+        $this->clock($worker, '2026-12-02', '07:50', '18:30');
+        $this->approveOvertime($worker, '2026-12-02');
+        $this->clock($worker, '2026-12-03', '07:30', '16:30');
+        $this->travelTo('2026-12-03 17:00');
+        $period = $this->period();
+        // 15.75 h + 2 h of overtime = 17.75 h; 984.38 + 187.50 = 1,171.88
+        $this->actingAs($this->admin())->get("/admin/payroll/{$period->id}")->assertSee('17.75')->assertSee('1,171.88');
+        $csv = $this->get("/admin/payroll/{$period->id}/export")->streamedContent();
+        $this->assertStringContainsString('17.75', $csv);
+        $this->assertStringContainsString('1171.88', $csv);
+        $this->get('/admin/owner-reports?month=2026-12')->assertSee('17.75');
+        $this->get('/admin')->assertSee('17.75');
+        $this->get('/admin/attendance?date=2026-12-02')->assertSee('9.75');
+        $this->actingAs($worker->user);
+        $this->get('/staff')->assertSee('17.75')->assertSee('1,171.88');
+        $this->get('/staff/payroll')->assertSee('17.75')->assertSee('1,171.88');
     }
 
     public function test_a_deduction_written_on_an_old_warning_is_not_used(): void

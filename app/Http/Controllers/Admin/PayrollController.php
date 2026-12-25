@@ -2,7 +2,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\{AdvancePayment,DailyWorkSummary,Employee,PayrollItem,PayrollPeriod,StaffWarning};
+use App\Models\PayrollPeriod;
+use App\Support\Payroll;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
@@ -21,13 +22,13 @@ class PayrollController extends Controller
 
     public function show(PayrollPeriod $period)
     {
-        $this->calculate($period);
+        Payroll::refresh($period);
         return view('admin.payroll.show', ['period'=>$period->load('items.employee')]);
     }
 
     public function confirm(PayrollPeriod $period)
     {
-        $this->calculate($period);
+        Payroll::refresh($period);
         $period->update(['status'=>'confirmed']);
         return back()->with('success','ยืนยันรอบจ่ายแล้ว');
     }
@@ -40,14 +41,14 @@ class PayrollController extends Controller
 
     public function exportCsv(PayrollPeriod $period)
     {
-        $this->calculate($period);
+        Payroll::refresh($period);
         $filename = 'payroll_'.$period->start_date->format('Ymd').'_to_'.$period->end_date->format('Ymd').'.csv';
         return response()->streamDownload(function() use ($period) {
             $out = fopen('php://output','w');
             fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF));
-            fputcsv($out, ['พนักงาน','ค่าแรง/วัน','จำนวนแรง','ค่าแรงรวม','โบนัส','หัก','เงินเบิก','ยอดสุทธิ','สาย','ใบเตือน']);
+            fputcsv($out, ['พนักงาน','ค่าแรง/วัน','เวลาทำงานรวม','ปกติ (ชม.)','OT (ชม.)','วันหยุด (ชม.)','OT วันหยุด (ชม.)','ค่าแรงรวม','โบนัส','หัก','เงินเบิก','ยอดสุทธิ','สาย','ใบเตือน']);
             foreach($period->items()->with('employee')->get() as $item){
-                fputcsv($out, [$item->employee?->name,$item->daily_wage,$item->work_units,$item->gross_amount,$item->bonus_amount,$item->deduction_amount,$item->advance_amount,$item->net_amount,$item->late_count,$item->warning_count]);
+                fputcsv($out, [$item->employee?->name,$item->daily_wage,$item->timeLabel(),...array_map(fn($m)=>$m===null ? '' : Payroll::hours($m),[$item->regular_minutes,$item->overtime_minutes,$item->holiday_minutes,$item->holiday_overtime_minutes]),$item->gross_amount,$item->bonus_amount,$item->deduction_amount,$item->advance_amount,$item->net_amount,$item->late_count,$item->warning_count]);
             }
             fclose($out);
         }, $filename);
@@ -58,21 +59,5 @@ class PayrollController extends Controller
         $first = Carbon::createFromFormat('Y-m-d', $month.'-01');
         PayrollPeriod::firstOrCreate(['start_date'=>$first->copy()->startOfMonth()->toDateString(),'end_date'=>$first->copy()->day(15)->toDateString()], ['name'=>'รอบจ่าย 1-15 '.$first->format('m/Y')]);
         PayrollPeriod::firstOrCreate(['start_date'=>$first->copy()->day(16)->toDateString(),'end_date'=>$first->copy()->endOfMonth()->toDateString()], ['name'=>'รอบจ่าย 16-'.$first->copy()->endOfMonth()->day.' '.$first->format('m/Y')]);
-    }
-
-    private function calculate(PayrollPeriod $period): void
-    {
-        foreach (Employee::where('is_active', true)->get() as $employee) {
-            $workUnits = (float) DailyWorkSummary::where('employee_id',$employee->id)->whereBetween('work_date',[$period->start_date,$period->end_date])->sum('work_unit');
-            $lateCount = (int) \App\Models\AttendanceRecord::where('employee_id',$employee->id)->whereBetween('work_date',[$period->start_date,$period->end_date])->where('is_late',true)->count();
-            $warningCount = StaffWarning::where('employee_id',$employee->id)->whereBetween('warning_date',[$period->start_date,$period->end_date])->count();
-            $daily = (float) $employee->daily_wage;
-            $gross = $workUnits * $daily;
-            $advance = (float) AdvancePayment::where('employee_id',$employee->id)->whereBetween('request_date',[$period->start_date,$period->end_date])->whereIn('status',['approved','paid'])->sum('amount');
-            PayrollItem::updateOrCreate(
-                ['payroll_period_id'=>$period->id,'employee_id'=>$employee->id],
-                ['daily_wage'=>$daily,'work_units'=>$workUnits,'gross_amount'=>$gross,'bonus_amount'=>0,'deduction_amount'=>0,'advance_amount'=>$advance,'net_amount'=>$gross - $advance,'late_count'=>$lateCount,'warning_count'=>$warningCount]
-            );
-        }
     }
 }

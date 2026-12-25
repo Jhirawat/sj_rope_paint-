@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\{Service,Project,Quotation,Customer,Article,Testimonial,WorkOrder,VisitorLog,AdminNotification,Employee,AttendanceRecord,AdvancePayment,PayrollPeriod,DailyWorkSummary};
+use App\Support\Payroll;
 use Illuminate\Support\Carbon;
 
 class DashboardController extends Controller
@@ -13,11 +14,11 @@ class DashboardController extends Controller
         $topPages=VisitorLog::selectRaw('path, count(*) as total')->groupBy('path')->orderByDesc('total')->take(8)->get();
         $monthStart=today()->startOfMonth(); $monthEnd=today()->endOfMonth();
         $employees=Employee::where('is_active',1)->orderBy('sort_order')->get();
-        $workUnits=DailyWorkSummary::selectRaw('employee_id, sum(work_unit) as total_units')->whereBetween('work_date',[$monthStart,$monthEnd])->groupBy('employee_id')->pluck('total_units','employee_id');
+        $hours=Payroll::hoursByEmployee($monthStart,$monthEnd);
         $lateCounts=AttendanceRecord::selectRaw('employee_id, count(*) as total')->whereBetween('work_date',[$monthStart,$monthEnd])->where('is_late',1)->groupBy('employee_id')->pluck('total','employee_id');
         $absentCounts=DailyWorkSummary::selectRaw('employee_id, count(*) as total')->whereBetween('work_date',[$monthStart,$monthEnd])->where('day_status','absent')->groupBy('employee_id')->pluck('total','employee_id');
         $advanceTotals=AdvancePayment::selectRaw('employee_id, sum(amount) as total')->whereBetween('request_date',[$monthStart,$monthEnd])->whereIn('status',['pending','approved','paid'])->groupBy('employee_id')->pluck('total','employee_id');
-        $kpiRows=$employees->map(fn($e)=>(object)['employee'=>$e,'work_units'=>(float)($workUnits[$e->id]??0),'late_count'=>(int)($lateCounts[$e->id]??0),'absent_count'=>(int)($absentCounts[$e->id]??0),'advance_total'=>(float)($advanceTotals[$e->id]??0)]);
+        $kpiRows=$employees->map(fn($e)=>(object)['employee'=>$e,'hours'=>$hours[$e->id]??0,'late_count'=>(int)($lateCounts[$e->id]??0),'absent_count'=>(int)($absentCounts[$e->id]??0),'advance_total'=>(float)($advanceTotals[$e->id]??0)]);
         return view('admin.dashboard',[
             'serviceCount'=>Service::count(),'projectCount'=>Project::count(),'quotationCount'=>Quotation::count(),'customerCount'=>Customer::count(),
             'todayQuotes'=>Quotation::whereDate('created_at',today())->count(),
@@ -40,14 +41,14 @@ class DashboardController extends Controller
             'todayAttendanceCount'=>AttendanceRecord::whereDate('work_date',today())->count(),
             'todayLateCount'=>AttendanceRecord::whereDate('work_date',today())->where('is_late',true)->count(),
             'todayAbsentCount'=>DailyWorkSummary::whereDate('work_date',today())->where('day_status','absent')->count(),
-            'todayWorkUnits'=>DailyWorkSummary::whereDate('work_date',today())->sum('work_unit'),
+            'todayHours'=>number_format(array_sum(Payroll::hoursByEmployee(today(),today())),2),
             'activeEmployeeCount'=>Employee::where('is_active',1)->count(),
             'currentPayrollPeriod'=>PayrollPeriod::where('start_date','<=',today())->where('end_date','>=',today())->first(),
-            'topHardWorkers'=>$kpiRows->sortByDesc('work_units')->take(3),
+            'topHardWorkers'=>$kpiRows->sortByDesc('hours')->take(3),
             'topLate'=>$kpiRows->sortByDesc('late_count')->take(3),
             'topAbsent'=>$kpiRows->sortByDesc('absent_count')->take(3),
             'topAdvance'=>$kpiRows->sortByDesc('advance_total')->take(3),
-            'hallOfFame'=>$kpiRows->filter(fn($r)=>$r->work_units>0 && $r->late_count===0 && $r->absent_count===0)->sortByDesc('work_units')->take(3),
+            'hallOfFame'=>$kpiRows->filter(fn($r)=>$r->hours>0 && $r->late_count===0 && $r->absent_count===0)->sortByDesc('hours')->take(3),
             'articleCount'=>Article::count(),'reviewCount'=>Testimonial::count(),'monthlyQuotes'=>$monthlyQuotes
         ]);
     }
