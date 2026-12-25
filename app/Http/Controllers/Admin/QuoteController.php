@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\{Quotation, QuoteDocument, QuoteLine};
-use App\Support\Quote;
+use App\Models\{Customer, Quotation, QuoteDocument, QuoteLine};
+use App\Support\{DocumentNumber, Quote};
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class QuoteController extends Controller
@@ -13,6 +15,39 @@ class QuoteController extends Controller
     public function store(Quotation $quotation)
     {
         return redirect()->route('admin.quotes.show', Quote::draft($quotation));
+    }
+
+    /** For a customer who rang: an ordinary request from four fields, then straight to its draft. */
+    public function storeByPhone(Request $request)
+    {
+        $data = $request->validateWithBag('phoneQuote', [
+            'form_key' => 'required|uuid',
+            'name' => 'required|string|max:255',
+            'phone' => ['required', 'string', 'max:30', 'regex:/^[0-9+\- ]{8,20}$/'],
+            'location' => 'required|string|max:255',
+            'details_short' => 'required|string|max:255',
+        ], [
+            'form_key.*' => 'โหลดหน้านี้ใหม่แล้วลองอีกครั้ง', 'name.*' => 'กรอกชื่อลูกค้า ไม่เกิน 255 ตัวอักษร', 'phone.*' => 'กรอกเบอร์โทร 8–20 ตัว ใช้ตัวเลข เว้นวรรค + หรือ -',
+            'location.*' => 'กรอกสถานที่ ไม่เกิน 255 ตัวอักษร', 'details_short.*' => 'กรอกงาน ไม่เกิน 255 ตัวอักษร',
+        ]);
+        // The same form with the same words is the same press. Other words are another quotation.
+        $key = hash('sha256', json_encode($data));
+        try {
+            $quotation = Quotation::firstWhere('form_key', $key) ?? DB::transaction(function () use ($data, $key) {
+                $new = Quotation::create([...$data, 'form_key' => $key, 'quotation_no' => DocumentNumber::request(), 'status' => 'contacted']);
+                // A number already known keeps its customer exactly as saved.
+                $new->update(['customer_id' => Customer::firstOrCreate(['phone' => $data['phone']], ['name' => $data['name'], 'address' => $data['location']])->id]);
+
+                return $new;
+            }, 3);
+        } catch (UniqueConstraintViolationException) {
+            // The other press got there first. Read it outside the transaction, where MySQL shows it.
+            $quotation = Quotation::where('form_key', $key)->firstOrFail();
+        }
+        $known = $quotation->customer;
+
+        return redirect()->route('admin.quotes.show', Quote::draft($quotation))->with('success', 'สร้างร่างใบเสนอราคาแล้ว'
+            .($known && $known->name !== $quotation->name ? ' · เบอร์นี้มีอยู่แล้วในชื่อ '.$known->name.' ข้อมูลลูกค้าเดิมไม่เปลี่ยน' : ''));
     }
 
     public function show(QuoteDocument $quote)

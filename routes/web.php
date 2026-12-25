@@ -63,6 +63,7 @@ Route::middleware(['auth','role:admin,super_admin'])->prefix('admin')->name('adm
  Route::post('projects/{project}/move-up',[ProjectController::class,'moveUp'])->name('projects.move-up');
  Route::post('projects/{project}/move-down',[ProjectController::class,'moveDown'])->name('projects.move-down');
  Route::get('quotations',[QuotationController::class,'index'])->name('quotations.index');
+ Route::post('quotations',[QuoteController::class,'storeByPhone'])->name('quotations.store');
  Route::get('quotations/{quotation}',[QuotationController::class,'show'])->name('quotations.show');
  Route::patch('quotations/{quotation}',[QuotationController::class,'update'])->name('quotations.update');
  Route::post('quotations/{quotation}/create-work-order',[WorkOrderController::class,'storeFromQuotation'])->name('quotations.create-work-order');
