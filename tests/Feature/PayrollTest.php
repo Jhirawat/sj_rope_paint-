@@ -198,6 +198,47 @@ class PayrollTest extends TestCase
         $this->get('/staff/payroll')->assertSee('17.75')->assertSee('1,171.88');
     }
 
+    private function setWage(Employee $worker, float $wage, ?string $from = null)
+    {
+        return $this->actingAs($this->admin())->put("/admin/staff/{$worker->id}", ['name' => $worker->name, 'employee_type' => 'daily_technician', 'daily_wage' => $wage, 'wage_from' => $from, 'is_active' => 1]);
+    }
+
+    public function test_a_raise_counts_from_its_first_day_and_leaves_earlier_days_alone(): void
+    {
+        $worker = $this->worker();
+        foreach (['2026-12-02', '2026-12-03', '2026-12-10', '2026-12-11'] as $date) {
+            $this->clock($worker, $date, '07:30', '16:30');
+        }
+        $this->travelTo('2026-12-12 09:00');
+        $this->setWage($worker, 600, '2026-12-10')->assertSessionHasNoErrors();
+        $this->assertEquals(2200, $this->line($this->period(), $worker)->gross_amount);
+
+        $this->travelTo('2026-12-20 09:00');
+        $this->setWage($worker, 700)->assertSessionHasNoErrors(); // no date means from today
+        $this->assertEquals(2200, $this->line(PayrollPeriod::sole(), $worker)->gross_amount);
+    }
+
+    public function test_a_raise_set_for_later_waits_for_its_day(): void
+    {
+        $worker = $this->worker();
+        $this->travelTo('2026-12-12 09:00');
+        $this->setWage($worker, 600, '2027-01-01')->assertSessionHasNoErrors();
+        $this->assertEquals(500, $worker->fresh()->daily_wage);
+        $this->travelTo('2027-01-01 09:00');
+        $this->assertEquals(600, $worker->fresh()->daily_wage);
+        $this->actingAs($this->admin())->get("/admin/staff/{$worker->id}/edit")->assertOk()->assertSee('600');
+    }
+
+    public function test_saving_a_worker_without_a_new_wage_adds_nothing_to_the_history(): void
+    {
+        $worker = $this->worker();
+        $this->travelTo('2026-12-12 09:00');
+        $this->setWage($worker, 500)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('employee_wages', 1);
+        $this->setWage($worker, 600, 'x')->assertSessionHasErrors('wage_from');
+        $this->assertDatabaseCount('employee_wages', 1);
+    }
+
     public function test_a_deduction_written_on_an_old_warning_is_not_used(): void
     {
         $worker = $this->worker();

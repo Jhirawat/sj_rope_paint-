@@ -73,11 +73,11 @@ class Payroll
         $rates = (new WorkRules)->rates;
         $sum = array_fill_keys([...self::KINDS, 'total', 'waiting'], 0);
         $parts = array_fill_keys(self::KINDS, 0);
-        foreach ($days as $day) {
+        foreach ($days as $date => $day) {
             foreach ($sum as $kind => $minutes) {
                 $sum[$kind] = $minutes + $day[$kind];
             }
-            $satang = (int) round((float) $employee->daily_wage * 100);
+            $satang = (int) round((float) $employee->wageOn($date) * 100);
             foreach (self::KINDS as $kind) {
                 $parts[$kind] += $satang * $day[$kind] * $rates[$kind];
             }
@@ -107,11 +107,11 @@ class Payroll
         $late = $within(AttendanceRecord::class, 'work_date')->where('is_late', true)->get()->countBy('employee_id');
         $warnings = $within(StaffWarning::class, 'warning_date')->get()->countBy('employee_id');
         $advances = $within(AdvancePayment::class, 'request_date')->whereIn('status', ['approved', 'paid'])->get()->groupBy('employee_id')->map->sum('amount');
-        foreach (Employee::where('is_active', true)->get() as $employee) {
+        foreach (Employee::with('wages')->where('is_active', true)->get() as $employee) {
             $t = self::totals($employee, $days[$employee->id] ?? []);
             $advance = (float) ($advances[$employee->id] ?? 0);
             PayrollItem::updateOrCreate(['payroll_period_id' => $period->id, 'employee_id' => $employee->id], [
-                'daily_wage' => $employee->daily_wage, 'work_units' => round($t['total'] / self::DAY, 2),
+                'daily_wage' => $employee->wageOn($to), 'work_units' => round($t['total'] / self::DAY, 2),
                 'regular_minutes' => $t['regular'], 'overtime_minutes' => $t['overtime'], 'holiday_minutes' => $t['holiday'], 'holiday_overtime_minutes' => $t['holiday_overtime'],
                 'gross_amount' => $t['gross'], 'bonus_amount' => 0, 'deduction_amount' => 0, 'advance_amount' => $advance, 'net_amount' => round($t['gross'] - $advance, 2),
                 'late_count' => $late[$employee->id] ?? 0, 'warning_count' => $warnings[$employee->id] ?? 0,

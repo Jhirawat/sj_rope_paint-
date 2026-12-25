@@ -5,7 +5,7 @@ use App\Http\Controllers\Controller;
 use App\Models\{Employee,PayRate,User};
 use App\Support\{AuditTrail,PrivatePhotos};
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\{DB,Hash};
 use Illuminate\Support\Str;
 
 class StaffController extends Controller
@@ -13,7 +13,7 @@ class StaffController extends Controller
     public function index()
     {
         return view('admin.staff.index', [
-            'employees' => Employee::with('payRate','user')->orderBy('sort_order')->orderBy('id')->paginate(30),
+            'employees' => Employee::with('payRate','user','wages')->orderBy('sort_order')->orderBy('id')->paginate(30),
             'payRates' => PayRate::where('is_active', true)->orderBy('sort_order')->get(),
         ]);
     }
@@ -40,7 +40,11 @@ class StaffController extends Controller
         $data=$this->validateEmployee($request,$staff);
         $login=$this->validateLogin($request,$staff);
         abort_unless(empty($login['username']) || $request->user()->canManage($staff->user),403);
-        $staff->update($data);
+        $from=$request->validate(['wage_from'=>'nullable|date_format:Y-m-d'])['wage_from'] ?? today()->toDateString();
+        DB::transaction(function () use ($staff,$data,$from) {
+            $staff->update(\Illuminate\Support\Arr::except($data,'daily_wage'));
+            $staff->setWage((float)$data['daily_wage'],$from);
+        });
         $pin = null;
         if (!empty($login['username'])) {
             $user = $staff->user ?: new User(['role'=>'staff','is_active'=>true,'password'=>Hash::make(Str::random(40))]);
@@ -53,7 +57,7 @@ class StaffController extends Controller
             $user->save();
             if (!$staff->user_id) $staff->update(['user_id'=>$user->id]);
         }
-        AuditTrail::log('update','employees',$staff,$old,$staff->toArray(),'แก้ไขพนักงาน');
+        AuditTrail::log('update','employees',$staff,$old,$staff->toArray()+['wage_from'=>$from],'แก้ไขพนักงาน');
         return redirect()->route('admin.staff.index')->with('success','แก้ไขพนักงานเรียบร้อยแล้ว'.$this->pinNote($pin));
     }
     /** The PIN is shown to the admin this one time and is stored only as a hash. */
