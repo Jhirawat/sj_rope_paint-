@@ -16,7 +16,7 @@ class AttendanceController extends Controller
         $date = $request->input('date', today()->toDateString());
         return view('admin.attendance.index', [
             'date' => $date,
-            'employees' => Employee::where('is_active', true)->orderBy('sort_order')->get(),
+            'employees' => Employee::activeOr(AttendanceRecord::whereDate('work_date', $date)->pluck('employee_id')->merge(DailyWorkSummary::whereDate('work_date', $date)->pluck('employee_id')))->orderBy('sort_order')->get(),
             'records' => AttendanceRecord::with('employee','workOrder')->whereDate('work_date', $date)->get()->keyBy('employee_id'),
             'summaries' => DailyWorkSummary::with('employee','workOrder')->whereDate('work_date', $date)->get()->keyBy('employee_id'),
             'segments' => WorkSegment::whereDate('work_date', $date)->orderBy('started_at')->get()->groupBy('employee_id'),

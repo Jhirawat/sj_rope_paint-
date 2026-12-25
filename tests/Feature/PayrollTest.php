@@ -350,6 +350,55 @@ class PayrollTest extends TestCase
         $page()->assertDontSee("payroll/{$period->id}/confirm")->assertDontSee("payroll/{$period->id}/paid")->assertSee('จ่ายแล้ว');
     }
 
+    public function test_a_worker_who_left_during_the_period_is_still_paid(): void
+    {
+        $left = $this->worker('ช่างลาออก');
+        $closed = $this->worker('ช่างปิดบัญชี');
+        $idle = $this->worker('ช่างไม่ได้ทำงาน');
+        $this->clock($left, '2026-12-02', '07:30', '16:30');
+        $this->clock($closed, '2026-12-02', '07:30', '12:00');
+        $period = $this->period();
+        $left->update(['is_active' => false, 'employment_status' => 'resigned']);
+        $closed->update(['is_active' => false]);
+        $idle->update(['is_active' => false]);
+
+        $this->assertEquals(500, $this->line($period, $left)?->net_amount);
+        $this->assertEquals(281.25, $this->line($period, $closed)?->net_amount);
+        $this->assertNull($this->line($period, $idle));
+        $this->get('/admin/owner-reports?month=2026-12')->assertSee('ช่างลาออก')->assertDontSee('ช่างไม่ได้ทำงาน');
+        $this->get('/admin')->assertSee('ช่างลาออก');
+        $this->get('/admin/attendance?date=2026-12-02')->assertSee('ช่างลาออก');
+        $this->assertStringContainsString('ช่างลาออก', $this->get("/admin/payroll/{$period->id}/export")->streamedContent());
+    }
+
+    public function test_a_line_without_hours_goes_away_when_the_worker_leaves(): void
+    {
+        $worker = $this->worker();
+        $period = $this->period();
+        $this->assertNotNull($this->line($period, $worker));
+        $worker->update(['is_active' => false]);
+        $this->assertNull($this->line($period, $worker));
+    }
+
+    public function test_a_correction_or_an_advance_keeps_a_former_worker_in_the_period(): void
+    {
+        $worker = $this->worker();
+        $period = $this->confirmed($worker);
+        $worker->update(['is_active' => false]);
+        $this->post("/admin/payroll/{$period->id}/adjustments", ['employee_id' => $worker->id, 'amount' => 80, 'reason' => 'ทดสอบ', 'request_key' => 'a1b2c3d4-0000-4000-8000-000000000009']);
+        $this->assertEquals(80, $this->line(PayrollPeriod::whereDate('start_date', '2026-12-16')->sole(), $worker)?->net_amount);
+    }
+
+    public function test_a_worker_with_hours_or_pay_cannot_be_deleted(): void
+    {
+        $worker = $this->worker();
+        $this->clock($worker, '2026-12-02', '07:30', '16:30');
+        $this->line($this->period(), $worker);
+        AttendanceRecord::query()->delete();
+        $this->actingAs($this->admin())->delete("/admin/staff/{$worker->id}")->assertSessionHasErrors();
+        $this->assertNotNull($worker->fresh());
+    }
+
     public function test_a_deduction_written_on_an_old_warning_is_not_used(): void
     {
         $worker = $this->worker();

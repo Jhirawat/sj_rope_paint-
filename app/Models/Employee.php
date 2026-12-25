@@ -26,11 +26,14 @@ class Employee extends Model
         ($this->wages()->whereDate('effective_from', $from)->first() ?? $this->wages()->make(['effective_from' => $from]))->fill(['amount' => $amount, 'created_by' => auth()->id()])->save();
         $this->unsetRelation('wages')->update(['daily_wage' => $amount]);
     }
+    /** Workers of today, plus anyone else with something in the period being shown. */
+    public function scopeActiveOr($query, iterable $ids) { return $query->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', collect($ids)->unique()->values())); }
     public function user(){ return $this->belongsTo(User::class); }
     public function payRate(){ return $this->belongsTo(PayRate::class,'default_pay_rate_id'); }
     public function attendanceRecords(){ return $this->hasMany(AttendanceRecord::class); }
     public function dailyWorkSummaries(){ return $this->hasMany(DailyWorkSummary::class); }
     public function workSegments(){ return $this->hasMany(WorkSegment::class); }
+    public function payrollItems(){ return $this->hasMany(PayrollItem::class); }
     public function advancePayments(){ return $this->hasMany(AdvancePayment::class); }
     public function teams(){ return $this->belongsToMany(WorkTeam::class,'employee_work_team')->withPivot('role_in_team')->withTimestamps(); }
 }

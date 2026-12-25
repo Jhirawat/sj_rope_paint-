@@ -67,7 +67,7 @@ class StaffController extends Controller
     }
     public function destroy(Employee $staff)
     {
-        if ($staff->attendanceRecords()->exists() || $staff->dailyWorkSummaries()->exists() || $staff->advancePayments()->exists()) return back()->withErrors('ไม่สามารถลบพนักงานที่มีประวัติงาน/ค่าแรง/เงินเบิกได้ ให้ปิดใช้งานแทน');
+        if ($staff->attendanceRecords()->exists() || $staff->dailyWorkSummaries()->exists() || $staff->advancePayments()->exists() || $staff->workSegments()->exists() || $staff->payrollItems()->exists()) return back()->withErrors('ไม่สามารถลบพนักงานที่มีประวัติงาน/ค่าแรง/เงินเบิกได้ ให้ปิดใช้งานแทน');
         $old=$staff->toArray(); $staff->delete(); AuditTrail::log('delete','employees',null,$old,[],'ลบพนักงาน');
         return back()->with('success','ลบพนักงานแล้ว');
     }

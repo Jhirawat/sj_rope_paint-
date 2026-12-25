@@ -13,8 +13,8 @@ class DashboardController extends Controller
         $monthlyQuotes=Quotation::selectRaw('DATE_FORMAT(created_at, "%Y-%m") as ym, count(*) as total')->groupBy('ym')->orderBy('ym')->take(12)->get();
         $topPages=VisitorLog::selectRaw('path, count(*) as total')->groupBy('path')->orderByDesc('total')->take(8)->get();
         $monthStart=today()->startOfMonth(); $monthEnd=today()->endOfMonth();
-        $employees=Employee::where('is_active',1)->orderBy('sort_order')->get();
         $hours=Payroll::hoursByEmployee($monthStart,$monthEnd);
+        $employees=Employee::activeOr(array_keys($hours))->orderBy('sort_order')->get();
         $lateCounts=AttendanceRecord::selectRaw('employee_id, count(*) as total')->whereBetween('work_date',[$monthStart,$monthEnd])->where('is_late',1)->groupBy('employee_id')->pluck('total','employee_id');
         $absentCounts=DailyWorkSummary::selectRaw('employee_id, count(*) as total')->whereBetween('work_date',[$monthStart,$monthEnd])->where('day_status','absent')->groupBy('employee_id')->pluck('total','employee_id');
         $advanceTotals=AdvancePayment::selectRaw('employee_id, sum(amount) as total')->whereBetween('request_date',[$monthStart,$monthEnd])->whereIn('status',['pending','approved','paid'])->groupBy('employee_id')->pluck('total','employee_id');

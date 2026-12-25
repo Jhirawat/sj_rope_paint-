@@ -12,8 +12,8 @@ class OwnerReportController extends Controller
         $month = $request->input('month', now()->format('Y-m'));
         $start = Carbon::parse($month.'-01')->startOfMonth();
         $end = $start->copy()->endOfMonth();
-        $employees = Employee::where('is_active',1)->orderBy('sort_order')->get();
         $hours = Payroll::hoursByEmployee($start, $end);
+        $employees = Employee::activeOr(array_keys($hours))->orderBy('sort_order')->get();
         $lateCounts = AttendanceRecord::selectRaw('employee_id, count(*) as total')->whereBetween('work_date',[$start,$end])->where('is_late',1)->groupBy('employee_id')->pluck('total','employee_id');
         $absentCounts = DailyWorkSummary::selectRaw('employee_id, count(*) as total')->whereBetween('work_date',[$start,$end])->where('day_status','absent')->groupBy('employee_id')->pluck('total','employee_id');
         $advanceTotals = AdvancePayment::selectRaw('employee_id, sum(amount) as total')->whereBetween('request_date',[$start,$end])->whereIn('status',['pending','approved','paid'])->groupBy('employee_id')->pluck('total','employee_id');

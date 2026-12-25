@@ -190,7 +190,10 @@ class Payroll
         $warnings = $within(StaffWarning::class, 'warning_date')->get()->countBy('employee_id');
         $advances = $within(AdvancePayment::class, 'request_date')->whereIn('status', ['approved', 'paid'])->get()->groupBy('employee_id')->map->sum('amount');
         $adjustments = PayrollAdjustment::where('payroll_period_id', $period->id)->get()->groupBy('employee_id')->map->sum('amount');
-        foreach (Employee::with('wages')->where('is_active', true)->get() as $employee) {
+        // Leaving does not cancel pay: anyone with hours, an advance or a correction stays in.
+        $employees = Employee::with('wages')->activeOr([...array_keys($days), ...$advances->keys(), ...$adjustments->keys()])->get();
+        PayrollItem::where('payroll_period_id', $period->id)->whereNotIn('employee_id', $employees->modelKeys())->delete();
+        foreach ($employees as $employee) {
             $t = self::totals($employee, $days[$employee->id] ?? []);
             $advance = (float) ($advances[$employee->id] ?? 0);
             $adjustment = (float) ($adjustments[$employee->id] ?? 0);
