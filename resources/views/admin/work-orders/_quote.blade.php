@@ -1,0 +1,5 @@
+@if($doc = $workOrder->quote)
+<div class="card p-3 p-md-4 mb-3"><h5>รายการที่ลูกค้ารับราคา</h5><p class="text-muted mb-2"><a href="{{ route('admin.quotes.show',$doc) }}">{{ $doc->number }} ฉบับที่ {{ $doc->revision }}</a> · แก้ที่ใบเสนอราคาเท่านั้น</p>
+<div class="table-responsive"><table class="table mb-2"><thead><tr><th>รายการ</th><th class="text-end">จำนวน</th><th>หน่วย</th><th class="text-end">รวม (บาท)</th></tr></thead><tbody>@foreach($doc->lines as $line)<tr><td>{{ $line->name }}</td><td class="text-end">{{ \App\Support\Quote::plain($line->quantity) }}</td><td>{{ $line->unitName() }}</td><td class="text-end">{{ \App\Support\Quote::baht($line->amount) }}</td></tr>@endforeach</tbody></table></div>
+<div class="text-end">@if($doc->discount)ส่วนลด -{{ \App\Support\Quote::baht($doc->discount) }} บาท<br>@endif @if($doc->vat)VAT {{ \App\Support\Quote::baht($doc->vat) }} บาท<br>@endif<b>รวมทั้งสิ้น {{ \App\Support\Quote::baht($doc->total) }} บาท</b><br>มัดจำ {{ $doc->deposit_percent }}% {{ \App\Support\Quote::baht($doc->deposit) }} บาท</div></div>
+@endif

@@ -69,6 +69,7 @@ Route::middleware(['auth','role:admin,super_admin'])->prefix('admin')->name('adm
  Route::get('quotes/{quote}',[QuoteController::class,'show'])->name('quotes.show');
  Route::put('quotes/{quote}',[QuoteController::class,'update'])->name('quotes.update');
  Route::get('quotes/{quote}/print',[QuoteController::class,'print'])->name('quotes.print');
+ Route::post('quotes/{quote}/work-order',[WorkOrderController::class,'storeFromQuote'])->name('quotes.work-order');
  Route::post('quotes/{quote}/revise',[QuoteController::class,'revise'])->name('quotes.revise');
  Route::post('quotes/{quote}/link',[QuoteController::class,'newLink'])->name('quotes.link.store');
  Route::delete('quotes/{quote}/link',[QuoteController::class,'endLink'])->name('quotes.link.destroy');

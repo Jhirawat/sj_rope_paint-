@@ -2,17 +2,17 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Support\{DocumentNumber,PrivatePhotos};
+use App\Support\{PrivatePhotos,Quote};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use App\Models\{WorkOrder,WorkOrderImage,WorkOrderStatusLog,WorkOrderCheckin,AdminNotification,Quotation,Service};
+use App\Models\{WorkOrder,WorkOrderImage,WorkOrderStatusLog,WorkOrderCheckin,AdminNotification,Quotation,QuoteDocument,Service};
 
 class WorkOrderController extends Controller
 {
     public function index(){ return view('admin.work-orders.index',['workOrders'=>WorkOrder::with('service')->latest()->paginate(20)]); }
-    public function show(WorkOrder $workOrder){ return view('admin.work-orders.show',['workOrder'=>$workOrder->load('service','quotation','images','statusLogs.user','checkins.user')]); }
-    public function edit(WorkOrder $workOrder){ return view('admin.work-orders.form',['workOrder'=>$workOrder->load('images','statusLogs.user','checkins.user'),'services'=>Service::orderBy('sort_order')->get()]); }
+    public function show(WorkOrder $workOrder){ return view('admin.work-orders.show',['workOrder'=>$workOrder->load('service','quotation','quote.lines','images','statusLogs.user','checkins.user')]); }
+    public function edit(WorkOrder $workOrder){ return view('admin.work-orders.form',['workOrder'=>$workOrder->load('quote.lines','images','statusLogs.user','checkins.user'),'services'=>Service::orderBy('sort_order')->get()]); }
     public function update(Request $r, WorkOrder $workOrder){
         $oldStatus=$workOrder->status; $data=$this->data($r); $workOrder->update($data);
         if($oldStatus!==$workOrder->status){ WorkOrderStatusLog::create(['work_order_id'=>$workOrder->id,'user_id'=>auth()->id(),'from_status'=>$oldStatus,'to_status'=>$workOrder->status,'note'=>'เปลี่ยนสถานะจากหน้าแก้ไขใบงาน']); }
@@ -22,12 +22,15 @@ class WorkOrderController extends Controller
     }
     public function destroy(WorkOrder $workOrder){ $workOrder->delete(); return redirect()->route('admin.work-orders.index')->with('success','ลบใบงานแล้ว'); }
     public function storeFromQuotation(Quotation $quotation){
-        $exists=WorkOrder::where('quotation_id',$quotation->id)->first(); if($exists) return redirect()->route('admin.work-orders.edit',$exists)->with('success','ใบงานนี้ถูกสร้างไว้แล้ว');
-        $wo=WorkOrder::create(['work_order_no'=>DocumentNumber::workOrder(),'quotation_id'=>$quotation->id,'customer_id'=>$quotation->customer_id,'service_id'=>$quotation->service_id,'customer_name'=>$quotation->name,'phone'=>$quotation->phone,'line_id'=>$quotation->line_id,'email'=>$quotation->email,'address'=>$quotation->address ?: $quotation->location,'map_link'=>$quotation->map_link,'latitude'=>$quotation->latitude,'longitude'=>$quotation->longitude,'job_type'=>$quotation->building_type,'floors'=>$quotation->floors,'details'=>$quotation->details,'scheduled_survey_at'=>$quotation->appointment_at,'status'=>'pending_survey']);
-        WorkOrderStatusLog::create(['work_order_id'=>$wo->id,'user_id'=>auth()->id(),'to_status'=>'pending_survey','note'=>'สร้างใบงานจากใบเสนอราคา '.$quotation->quotation_no]);
-        return redirect()->route('admin.work-orders.edit',$wo)->with('success','สร้างใบงานจากใบเสนอราคาแล้ว');
+        // One made the old way, before quotations had their own documents, still opens.
+        if($exists=$quotation->workOrder) return redirect()->route('admin.work-orders.show',$exists)->with('success','ใบงานนี้ถูกสร้างไว้แล้ว');
+        $quote=$quotation->quotes()->where('status','accepted')->first();
+        return $quote ? $this->storeFromQuote($quote) : back()->withErrors(['quote'=>'สร้างใบงานได้หลังลูกค้ารับราคาแล้ว']);
     }
-    public function print(WorkOrder $workOrder){ return view('admin.work-orders.print',['workOrder'=>$workOrder->load('service','images','statusLogs.user','checkins.user')]); }
+    public function storeFromQuote(QuoteDocument $quote){
+        return redirect()->route('admin.work-orders.show',Quote::workOrder($quote))->with('success','ใบงานใช้รายการและราคาจาก '.$quote->number.' ฉบับที่ '.$quote->revision);
+    }
+    public function print(WorkOrder $workOrder){ return view('admin.work-orders.print',['workOrder'=>$workOrder->load('service','quote.lines','images','statusLogs.user','checkins.user')]); }
     public function checkin(Request $r, WorkOrder $workOrder){
         $data=$r->validate(['latitude'=>'nullable|numeric|between:-90,90','longitude'=>'nullable|numeric|between:-180,180','note'=>'nullable|string|max:1000']);
         WorkOrderCheckin::create(array_merge($data,['work_order_id'=>$workOrder->id,'user_id'=>auth()->id()]));

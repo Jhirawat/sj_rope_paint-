@@ -2,7 +2,7 @@
 
 namespace App\Support;
 
-use App\Models\{AdminNotification, Quotation, QuoteDocument, QuoteLine, SiteSetting};
+use App\Models\{AdminNotification, Quotation, QuoteDocument, QuoteLine, SiteSetting, WorkOrder};
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -171,6 +171,38 @@ class Quote
             AuditTrail::log($answer, 'quote', $doc, ['status' => 'sent'], ['status' => $status, 'number' => $doc->number, 'revision' => $doc->revision, 'total' => $doc->total]);
 
             return 'done';
+        });
+    }
+
+    /**
+     * The work order for an accepted quotation: made once, or brought up to a newer accepted revision.
+     * Its income is the price without VAT, because VAT is not the company's money.
+     */
+    public static function workOrder(QuoteDocument $doc): WorkOrder
+    {
+        return self::locked($doc->quotation_id, function () use ($doc) {
+            $doc = $doc->fresh();
+            self::allow($doc->status === 'accepted', 'สร้างใบงานได้จากฉบับที่ลูกค้ารับราคาแล้วเท่านั้น');
+            $order = WorkOrder::where('quotation_id', $doc->quotation_id)->orderBy('id')->first();
+            if ($order?->quote_document_id === $doc->id) return $order;
+            $net = $doc->total - $doc->vat;
+            $price = ['quote_document_id' => $doc->id, 'income_amount' => intdiv($net, 100).'.'.str_pad((string) ($net % 100), 2, '0', STR_PAD_LEFT)];
+            $old = $order?->only(['quote_document_id', 'income_amount']) ?? [];
+            if ($order) {
+                $order->update($price);
+            } else {
+                $r = $doc->quotation;
+                $order = WorkOrder::create($price + [
+                    'work_order_no' => DocumentNumber::workOrder(), 'quotation_id' => $r->id, 'customer_id' => $r->customer_id, 'service_id' => $r->service_id,
+                    'customer_name' => $doc->customer_name, 'phone' => $r->phone, 'line_id' => $r->line_id, 'email' => $r->email, 'address' => $doc->address ?: ($r->address ?: $r->location),
+                    'map_link' => $r->map_link, 'latitude' => $r->latitude, 'longitude' => $r->longitude, 'job_type' => $r->building_type, 'floors' => $r->floors,
+                    'details' => $r->details ?: $doc->job, 'scheduled_survey_at' => $r->appointment_at, 'status' => 'waiting_start',
+                ]);
+            }
+            $order->statusLogs()->create(['user_id' => auth()->id(), 'from_status' => $old ? $order->status : null, 'to_status' => $order->status, 'note' => ($old ? 'ปรับรายการและราคาตาม ' : 'สร้างใบงานจาก ')."{$doc->number} ฉบับที่ {$doc->revision}"]);
+            AuditTrail::log($old ? 'update' : 'create', 'work_order', $order, $old, $price);
+
+            return $order;
         });
     }
 

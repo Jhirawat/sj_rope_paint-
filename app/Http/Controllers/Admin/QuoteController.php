@@ -18,7 +18,7 @@ class QuoteController extends Controller
     public function show(QuoteDocument $quote)
     {
         return view('admin.quotes.show', [
-            'quote' => $quote->load('lines', 'quotation.quotes'),
+            'quote' => $quote->load('lines', 'quotation.quotes', 'quotation.workOrder'),
             'newest' => $quote->quotation->quotes->first(),
             'vatRate' => Quote::vatRate(),
         ]);
