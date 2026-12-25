@@ -2,10 +2,11 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\{AttendanceRecord,DailyWorkSummary,Employee,WorkOrder,StaffWarning};
-use App\Support\PrivatePhotos;
+use App\Models\{AttendanceRecord,DailyWorkSummary,Employee,WorkOrder};
+use App\Support\{PrivatePhotos,TimeClock};
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class AttendanceController extends Controller
 {
@@ -42,12 +43,14 @@ class AttendanceController extends Controller
         $isLate = $now->gt($lateBase);
         $lateMinutes = $isLate ? $lateBase->diffInMinutes($now) : 0;
         $path = $request->file('check_in_photo')?->store('attendance/checkin',PrivatePhotos::DISK);
+        DB::transaction(function () use ($data, $date, $now, $path, $isLate, $lateMinutes) {
         AttendanceRecord::create([
             'employee_id'=>$data['employee_id'], 'work_order_id'=>$data['work_order_id'] ?? null, 'work_date'=>$date,
             'check_in_at'=>$now, 'check_in_photo'=>$path, 'check_in_latitude'=>$data['latitude'] ?? null, 'check_in_longitude'=>$data['longitude'] ?? null,
             'morning_location_type'=>$data['morning_location_type'], 'is_late'=>$isLate, 'late_minutes'=>$lateMinutes, 'status'=>'checked_in', 'note'=>$data['note'] ?? null,
         ]);
-        $this->createLateWarningIfNeeded($data['employee_id'], $date);
+        TimeClock::syncLateWarnings($data['employee_id'], $date);
+        });
         return back()->with('success', $isLate ? 'บันทึกเข้างานแล้ว: สาย '.$lateMinutes.' นาที' : 'บันทึกเข้างานเรียบร้อยแล้ว');
     }
 
@@ -91,22 +94,4 @@ class AttendanceController extends Controller
         return back()->with('success','สรุปจำนวนแรงประจำวันเรียบร้อยแล้ว');
     }
 
-    private function createLateWarningIfNeeded(int $employeeId, string $date): void
-    {
-        $start = Carbon::parse($date)->startOfMonth();
-        $end = Carbon::parse($date)->endOfMonth();
-        $lateCount = AttendanceRecord::where('employee_id',$employeeId)->whereBetween('work_date',[$start,$end])->where('is_late',true)->count();
-        if ($lateCount > 0 && $lateCount % 3 === 0) {
-            StaffWarning::firstOrCreate([
-                'employee_id'=>$employeeId,
-                'warning_date'=>$date,
-                'warning_type'=>'late_3_times',
-            ],[
-                'title'=>'สายครบ 3 ครั้ง',
-                'description'=>'ระบบบันทึกใบเตือนอัตโนมัติ และหักค่าแรง 1 แรงตามกติกาบริษัท',
-                'deduction_units'=>1,
-                'created_by'=>auth()->id(),
-            ]);
-        }
-    }
 }

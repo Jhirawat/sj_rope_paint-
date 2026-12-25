@@ -65,16 +65,13 @@ class PayrollController extends Controller
         foreach (Employee::where('is_active', true)->get() as $employee) {
             $workUnits = (float) DailyWorkSummary::where('employee_id',$employee->id)->whereBetween('work_date',[$period->start_date,$period->end_date])->sum('work_unit');
             $lateCount = (int) \App\Models\AttendanceRecord::where('employee_id',$employee->id)->whereBetween('work_date',[$period->start_date,$period->end_date])->where('is_late',true)->count();
-            $warnings = StaffWarning::where('employee_id',$employee->id)->whereBetween('warning_date',[$period->start_date,$period->end_date])->get();
-            $autoLateDeductionUnits = floor($lateCount / 3);
-            $deductionUnits = (float) $warnings->sum('deduction_units') + $autoLateDeductionUnits;
+            $warningCount = StaffWarning::where('employee_id',$employee->id)->whereBetween('warning_date',[$period->start_date,$period->end_date])->count();
             $daily = (float) $employee->daily_wage;
             $gross = $workUnits * $daily;
-            $deduction = $deductionUnits * $daily;
             $advance = (float) AdvancePayment::where('employee_id',$employee->id)->whereBetween('request_date',[$period->start_date,$period->end_date])->whereIn('status',['approved','paid'])->sum('amount');
             PayrollItem::updateOrCreate(
                 ['payroll_period_id'=>$period->id,'employee_id'=>$employee->id],
-                ['daily_wage'=>$daily,'work_units'=>$workUnits,'gross_amount'=>$gross,'bonus_amount'=>0,'deduction_amount'=>$deduction,'advance_amount'=>$advance,'net_amount'=>$gross - $deduction - $advance,'late_count'=>$lateCount,'warning_count'=>$warnings->count() + (int)$autoLateDeductionUnits]
+                ['daily_wage'=>$daily,'work_units'=>$workUnits,'gross_amount'=>$gross,'bonus_amount'=>0,'deduction_amount'=>0,'advance_amount'=>$advance,'net_amount'=>$gross - $advance,'late_count'=>$lateCount,'warning_count'=>$warningCount]
             );
         }
     }
