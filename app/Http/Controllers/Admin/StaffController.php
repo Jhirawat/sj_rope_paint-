@@ -39,6 +39,7 @@ class StaffController extends Controller
         $old=$staff->toArray();
         $data=$this->validateEmployee($request,$staff);
         $login=$this->validateLogin($request,$staff);
+        abort_unless(empty($login['username']) || $request->user()->canManage($staff->user),403);
         $staff->update($data);
         $pin = null;
         if (!empty($login['username'])) {
@@ -46,7 +47,6 @@ class StaffController extends Controller
             $user->name=$data['name'];
             $user->email=$login['email'] ?: $login['username'].'@sj.local';
             $user->username=$login['username'];
-            $user->role='staff';
             $user->is_active=$request->boolean('is_active', true);
             if (!empty($login['password'])) $user->password=Hash::make($login['password']);
             if (!$user->exists || $request->boolean('new_pin')) $pin=$user->issuePin();

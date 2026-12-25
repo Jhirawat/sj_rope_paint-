@@ -19,5 +19,9 @@ class User extends Authenticatable {
 
         return $pin;
     }
+    /** Only a super admin may touch a super admin's account. */
+    public function canManage(?User $other): bool { return $this->role==='super_admin' || $other?->role!=='super_admin'; }
+    /** The roles this person may give to an account. */
+    public function assignableRoles(): array { return $this->role==='super_admin' ? ['super_admin','admin','staff'] : ['admin','staff']; }
     public function isAdmin(): bool { return in_array($this->role,['staff','admin','super_admin'],true); }
 }
