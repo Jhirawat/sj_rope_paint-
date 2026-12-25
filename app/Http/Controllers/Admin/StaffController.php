@@ -6,6 +6,7 @@ use App\Models\{Employee,PayRate,User};
 use App\Support\AuditTrail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class StaffController extends Controller
 {
@@ -21,14 +22,16 @@ class StaffController extends Controller
     {
         $data = $this->validateEmployee($request);
         $login = $this->validateLogin($request);
-        $user = null;
+        $pin = null;
         if (!empty($login['username'])) {
-            $user = User::create(['name'=>$data['name'],'email'=>$login['email'] ?: $login['username'].'@sj.local','username'=>$login['username'],'password'=>Hash::make($login['password'] ?: 'password'),'pin_hash'=>Hash::make($login['pin'] ?: '1234'),'must_change_pin'=>false,'role'=>'staff','is_active'=>true]);
+            $user = new User(['name'=>$data['name'],'email'=>$login['email'] ?: $login['username'].'@sj.local','username'=>$login['username'],'password'=>Hash::make(($login['password'] ?? null) ?: Str::random(40)),'role'=>'staff','is_active'=>true]);
+            $pin = $user->issuePin();
+            $user->save();
             $data['user_id']=$user->id;
         }
         $employee = Employee::create($data);
         AuditTrail::log('create','employees',$employee,[], $employee->toArray(),'เพิ่มพนักงาน');
-        return redirect()->route('admin.staff.index')->with('success','เพิ่มพนักงานเรียบร้อยแล้ว');
+        return redirect()->route('admin.staff.index')->with('success','เพิ่มพนักงานเรียบร้อยแล้ว'.$this->pinNote($pin));
     }
     public function edit(Employee $staff){ return view('admin.staff.form', ['employee'=>$staff->load('user'),'payRates'=>PayRate::where('is_active', true)->orderBy('sort_order')->get()]); }
     public function update(Request $request, Employee $staff)
@@ -37,20 +40,26 @@ class StaffController extends Controller
         $data=$this->validateEmployee($request,$staff);
         $login=$this->validateLogin($request,$staff);
         $staff->update($data);
+        $pin = null;
         if (!empty($login['username'])) {
-            $user = $staff->user ?: new User(['role'=>'staff','is_active'=>true]);
+            $user = $staff->user ?: new User(['role'=>'staff','is_active'=>true,'password'=>Hash::make(Str::random(40))]);
             $user->name=$data['name'];
             $user->email=$login['email'] ?: $login['username'].'@sj.local';
             $user->username=$login['username'];
             $user->role='staff';
             $user->is_active=$request->boolean('is_active', true);
             if (!empty($login['password'])) $user->password=Hash::make($login['password']);
-            if (!empty($login['pin'])) $user->pin_hash=Hash::make($login['pin']);
+            if (!$user->exists || $request->boolean('new_pin')) $pin=$user->issuePin();
             $user->save();
             if (!$staff->user_id) $staff->update(['user_id'=>$user->id]);
         }
         AuditTrail::log('update','employees',$staff,$old,$staff->toArray(),'แก้ไขพนักงาน');
-        return redirect()->route('admin.staff.index')->with('success','แก้ไขพนักงานเรียบร้อยแล้ว');
+        return redirect()->route('admin.staff.index')->with('success','แก้ไขพนักงานเรียบร้อยแล้ว'.$this->pinNote($pin));
+    }
+    /** The PIN is shown to the admin this one time and is stored only as a hash. */
+    private function pinNote(?string $pin): string
+    {
+        return $pin ? ' · PIN ครั้งแรก: '.$pin.' จดให้พนักงานตอนนี้ ระบบจะไม่แสดงอีก และให้พนักงานตั้งใหม่เมื่อเข้าครั้งแรก' : '';
     }
     public function destroy(Employee $staff)
     {
@@ -92,7 +101,6 @@ class StaffController extends Controller
             'username'=>'nullable|string|max:50|alpha_dash|unique:users,username,'.($userId ?: 'NULL').',id',
             'login_email'=>'nullable|email|max:255|unique:users,email,'.($userId ?: 'NULL').',id',
             'password'=>'nullable|string|min:6|max:255',
-            'pin'=>'nullable|digits_between:4,6',
         ]) + ['email'=>$request->input('login_email')];
     }
 }

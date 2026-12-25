@@ -3,7 +3,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\ShopController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Admin\{DashboardController,ServiceController,ProjectController,QuotationController,ArticleController,TestimonialController,SettingController,UserController,BackupController,WorkOrderController,StaffController,AttendanceController,AdvancePaymentController,PayrollController,StaffCalendarController,NotificationController,TeamController,OwnerReportController,AuditLogController};
-use App\Http\Controllers\Staff\StaffPortalController;
+use App\Http\Controllers\Staff\{PinController,StaffPortalController};
 
 Route::get('/language/{locale}',[ShopController::class,'language'])->name('language.switch');
 Route::get('/',[ShopController::class,'home'])->name('home');
@@ -27,6 +27,8 @@ Route::post('/logout',[AuthController::class,'logout'])->name('logout');
 Route::middleware(['auth','role:staff,admin,super_admin'])->prefix('staff')->name('staff.')->group(function(){
  Route::get('/',[StaffPortalController::class,'dashboard'])->name('dashboard');
  Route::get('dashboard',[StaffPortalController::class,'dashboard'])->name('dashboard.alt');
+ Route::get('pin',[PinController::class,'edit'])->name('pin.edit');
+ Route::put('pin',[PinController::class,'update'])->middleware('throttle:10,1')->name('pin.update');
  Route::post('check-in',[StaffPortalController::class,'checkIn'])->name('check-in');
  Route::post('check-out',[StaffPortalController::class,'checkOut'])->name('check-out');
  Route::get('advances',[StaffPortalController::class,'advances'])->name('advances');

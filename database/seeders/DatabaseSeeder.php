@@ -1,7 +1,6 @@
 <?php
 namespace Database\Seeders;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use App\Models\{User,Service,Project,Quotation,Customer,Testimonial,Article,SiteSetting,WorkOrder,PayRate,Employee,PayrollPeriod,PayrollItem,CompanyHoliday,AttendanceRecord,DailyWorkSummary,AdvancePayment,AdminNotification,WorkTeam,AuditLog};
 class DatabaseSeeder extends Seeder {
@@ -11,8 +10,8 @@ class DatabaseSeeder extends Seeder {
   if(User::exists()){ $this->command?->warn('ฐานข้อมูลนี้มีผู้ใช้อยู่แล้ว จึงไม่ได้ใส่ข้อมูลตัวอย่าง'); return; }
   $password=Str::random(16); $logins=[['admin@sjrope.test',$password]];
   User::create(['email'=>'admin@sjrope.test','name'=>'SJ Super Admin','password'=>$password,'role'=>'super_admin','is_active'=>true]);
-  $pin=(string)random_int(100000,999999); $logins[]=['staff',$pin];
-  User::create(['email'=>'staff@sjrope.test','name'=>'SJ Staff','username'=>'staff','password'=>Str::random(40),'pin_hash'=>Hash::make($pin),'must_change_pin'=>true,'role'=>'staff','is_active'=>true]);
+  $staff=new User(['email'=>'staff@sjrope.test','name'=>'SJ Staff','username'=>'staff','password'=>Str::random(40),'role'=>'staff','is_active'=>true]);
+  $logins[]=['staff',$staff->issuePin()]; $staff->save();
   $services=[
    ['ทาสีอาคารสูง','High-rise Building Painting','high-rise-painting','งานทาสีภายนอกอาคารสูง คอนโด โรงแรม และสำนักงาน','Exterior painting for high-rise buildings, condos, hotels and offices','fas fa-paint-roller'],
    ['โรยตัวซ่อมรอยร้าว','Rope Access Crack Repair','rope-access-crack-repair','ซ่อมรอยแตกร้าว รอยรั่วซึม และผนังภายนอกอาคาร','Crack, leakage and external wall repair by rope access','fas fa-tools'],
@@ -83,8 +82,8 @@ class DatabaseSeeder extends Seeder {
   $staffUsernames = ['ดุด'=>'dud','มาร์ค'=>'mark','เวฟ'=>'wave','กบ'=>'kob','ชล'=>'chon','ภูมิ'=>'phum','อิ้ด'=>'id','ใบเตย'=>'baitoey','เหมย'=>'moei','ก้อย'=>'koy'];
   foreach($employees as $i=>$e){
    $username = $staffUsernames[$e[1]] ?? ('staff'.($i+1));
-   $pin=(string)random_int(100000,999999); $logins[]=[$username,$pin];
-   $user = User::create(['email'=>'staff'.($i+1).'@sjrope.test','name'=>$e[0],'username'=>$username,'password'=>Str::random(40),'pin_hash'=>Hash::make($pin),'must_change_pin'=>true,'role'=>'staff','is_active'=>true]);
+   $user = new User(['email'=>'staff'.($i+1).'@sjrope.test','name'=>$e[0],'username'=>$username,'password'=>Str::random(40),'role'=>'staff','is_active'=>true]);
+   $logins[]=[$username,$user->issuePin()]; $user->save();
    Employee::updateOrCreate(['name'=>$e[0]], ['user_id'=>$user->id,'nickname'=>$e[1],'employee_type'=>$e[2],'position_note'=>$e[3],'default_pay_rate_id'=>$e[4],'daily_wage'=>$e[5],'is_active'=>true,'sort_order'=>$i+1]);
   }
   $now=now();

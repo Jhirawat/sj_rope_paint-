@@ -2,8 +2,6 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 
 return new class extends Migration {
     public function up(): void
@@ -61,14 +59,7 @@ return new class extends Migration {
             $table->text('note')->nullable();
             $table->timestamps();
         });
-        // Fill easy username/PIN defaults for demo staff.
-        $map = ['ช่างดุด'=>'dud','ช่างมาร์ค'=>'mark','ช่างเวฟ'=>'wave','ช่างกบ'=>'kob','ช่างชล'=>'chon','ช่างภูมิ'=>'phum','ช่างอิ้ด'=>'id','ใบเตย'=>'baitoey','เหมย'=>'moei','ก้อย'=>'koy'];
-        foreach ($map as $name=>$username) {
-            $employee = DB::table('employees')->where('name',$name)->first();
-            if ($employee && $employee->user_id) {
-                DB::table('users')->where('id',$employee->user_id)->update(['username'=>$username,'pin_hash'=>Hash::make('1234'),'must_change_pin'=>false]);
-            }
-        }
+
     }
     public function down(): void
     {
