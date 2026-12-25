@@ -122,26 +122,9 @@ npm run build
 
 ## 8. บัญชีทดสอบ
 
-User:
-
-```text
-user_test@example.com
-password
-```
-
-Admin:
-
-```text
-admin_test@example.com
-password
-```
-
-Super Admin:
-
-```text
-sbadmin_test@example.com
-password
-```
+- Super Admin: `admin@sjrope.test`
+- พนักงาน: `staff` หรือ `mark`
+- รหัสผ่านและ PIN สุ่มใหม่ทุกครั้ง แสดงบนหน้าจอครั้งเดียวตอนรัน seeder
 
 ---
 

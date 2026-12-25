@@ -2,11 +2,17 @@
 namespace Database\Seeders;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use App\Models\{User,Service,Project,Quotation,Customer,Testimonial,Article,SiteSetting,WorkOrder,PayRate,Employee,PayrollPeriod,PayrollItem,CompanyHoliday,AttendanceRecord,DailyWorkSummary,AdvancePayment,AdminNotification,WorkTeam,AuditLog};
 class DatabaseSeeder extends Seeder {
+ /** Sample data for a test machine. It only goes into an empty database; its passwords are random and shown once. */
  public function run(): void {
-  User::updateOrCreate(['email'=>'admin@sjrope.test'], ['name'=>'SJ Super Admin','password'=>Hash::make('password'),'role'=>'super_admin','is_active'=>true]);
-  User::updateOrCreate(['email'=>'staff@sjrope.test'], ['name'=>'SJ Staff','username'=>'staff','password'=>Hash::make('password'),'pin_hash'=>Hash::make('1234'),'must_change_pin'=>false,'role'=>'staff','is_active'=>true]);
+  if(!app()->environment('local','testing')){ $this->command?->warn('ข้อมูลตัวอย่างใช้ได้เฉพาะเครื่องทดสอบ (APP_ENV=local) · เว็บจริงสร้างแอดมินคนแรกด้วย php artisan admin:create'); return; }
+  if(User::exists()){ $this->command?->warn('ฐานข้อมูลนี้มีผู้ใช้อยู่แล้ว จึงไม่ได้ใส่ข้อมูลตัวอย่าง'); return; }
+  $password=Str::random(16); $logins=[['admin@sjrope.test',$password]];
+  User::create(['email'=>'admin@sjrope.test','name'=>'SJ Super Admin','password'=>$password,'role'=>'super_admin','is_active'=>true]);
+  $pin=(string)random_int(100000,999999); $logins[]=['staff',$pin];
+  User::create(['email'=>'staff@sjrope.test','name'=>'SJ Staff','username'=>'staff','password'=>Str::random(40),'pin_hash'=>Hash::make($pin),'must_change_pin'=>true,'role'=>'staff','is_active'=>true]);
   $services=[
    ['ทาสีอาคารสูง','High-rise Building Painting','high-rise-painting','งานทาสีภายนอกอาคารสูง คอนโด โรงแรม และสำนักงาน','Exterior painting for high-rise buildings, condos, hotels and offices','fas fa-paint-roller'],
    ['โรยตัวซ่อมรอยร้าว','Rope Access Crack Repair','rope-access-crack-repair','ซ่อมรอยแตกร้าว รอยรั่วซึม และผนังภายนอกอาคาร','Crack, leakage and external wall repair by rope access','fas fa-tools'],
@@ -77,10 +83,8 @@ class DatabaseSeeder extends Seeder {
   $staffUsernames = ['ดุด'=>'dud','มาร์ค'=>'mark','เวฟ'=>'wave','กบ'=>'kob','ชล'=>'chon','ภูมิ'=>'phum','อิ้ด'=>'id','ใบเตย'=>'baitoey','เหมย'=>'moei','ก้อย'=>'koy'];
   foreach($employees as $i=>$e){
    $username = $staffUsernames[$e[1]] ?? ('staff'.($i+1));
-   $user = User::updateOrCreate(
-    ['email'=>'staff'.($i+1).'@sjrope.test'],
-    ['name'=>$e[0],'username'=>$username,'password'=>Hash::make('password'),'pin_hash'=>Hash::make('1234'),'must_change_pin'=>false,'pin_failed_attempts'=>0,'pin_locked_until'=>null,'role'=>'staff','is_active'=>true]
-   );
+   $pin=(string)random_int(100000,999999); $logins[]=[$username,$pin];
+   $user = User::create(['email'=>'staff'.($i+1).'@sjrope.test','name'=>$e[0],'username'=>$username,'password'=>Str::random(40),'pin_hash'=>Hash::make($pin),'must_change_pin'=>true,'role'=>'staff','is_active'=>true]);
    Employee::updateOrCreate(['name'=>$e[0]], ['user_id'=>$user->id,'nickname'=>$e[1],'employee_type'=>$e[2],'position_note'=>$e[3],'default_pay_rate_id'=>$e[4],'daily_wage'=>$e[5],'is_active'=>true,'sort_order'=>$i+1]);
   }
   $now=now();
@@ -126,12 +130,13 @@ class DatabaseSeeder extends Seeder {
   foreach(Employee::all() as $emp){
       foreach(range(1,15) as $day){
           $date='2026-06-'.str_pad((string)$day,2,'0',STR_PAD_LEFT);
-          if(!DailyWorkSummary::where('employee_id',$emp->id)->where('work_date',$date)->exists()){
+          if(!DailyWorkSummary::where('employee_id',$emp->id)->whereDate('work_date',$date)->exists()){
               DailyWorkSummary::create(['employee_id'=>$emp->id,'work_date'=>$date,'work_unit'=>in_array($emp->nickname,['ใบเตย','เหมย']) && $day%5==0 ? 0.5 : 1,'day_status'=>'full_day','approved_at'=>now()]);
           }
       }
   }
   $mark=Employee::where('nickname','มาร์ค')->first(); if($mark){ AdvancePayment::updateOrCreate(['employee_id'=>$mark->id,'request_date'=>'2026-06-10','amount'=>1500], ['status'=>'pending','reason'=>'เบิกเกินตัวอย่าง','is_special_request'=>true,'special_request_note'=>'เกิน 1,000 บาท ต้องให้เจ้าของอนุมัติพิเศษ']); AdminNotification::firstOrCreate(['type'=>'advance_special_requested','title'=>'มีคำขอเบิกเกิน 1,000 บาท','message'=>'ช่างมาร์ค ขอเบิก 1,500 บาท'], ['url'=>'/admin/advances']); }
   AuditLog::firstOrCreate(['action'=>'seed','module'=>'v8'], ['note'=>'สร้างข้อมูลตัวอย่าง V8: ทีมช่าง, Top สาย, Top ขาดงาน, เงินเบิกพิเศษ']);
+  $this->command?->warn('บัญชีทดสอบ จดไว้ตอนนี้ เพราะแสดงครั้งเดียว'); $this->command?->table(['Login','รหัสผ่าน / PIN'],$logins);
  }
 }

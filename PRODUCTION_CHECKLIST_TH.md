@@ -4,7 +4,6 @@
 - `APP_ENV=production`
 - `APP_DEBUG=false`
 - `APP_URL=https://raikhaisaengstrawberrydemo-production.up.railway.app`
-- `ALLOW_DEMO_SEED=false`
 
 ## Social Login Variables
 ใส่เมื่อพร้อมใช้งานจริง
@@ -21,16 +20,23 @@
 ## ก่อน Deploy
 1. เข้า Admin > Backup / Export แล้ว Export ข้อมูลสำคัญ
 2. ตรวจ `APP_DEBUG=false`
-3. ตรวจ `ALLOW_DEMO_SEED=false` เพื่อกันข้อมูล Demo ทับข้อมูลจริง
+3. ตรวจ `APP_ENV=production` · ข้อมูลตัวอย่างใส่ได้เฉพาะเครื่องทดสอบ
 4. Commit และ Push GitHub ให้เรียบร้อย
 
 ## หลัง Deploy
 ```bash
 php artisan optimize:clear
 php artisan migrate --force
-php artisan db:seed --force
 php artisan storage:link
 ```
+
+ห้ามรัน `db:seed` บนเว็บจริง
+
+ครั้งแรกครั้งเดียว: สร้างแอดมินสูงสุด ระบบจะให้พิมพ์รหัสผ่านเอง ห้ามใส่รหัสในคำสั่ง
+```bash
+php artisan admin:create owner@example.test
+```
+ถ้าฐานข้อมูลนี้เคยใส่ข้อมูลตัวอย่างมาก่อน ให้เริ่มจากฐานข้อมูลเปล่า หรือเปลี่ยนรหัสและปิดบัญชีตัวอย่างทุกบัญชีก่อนเปิดเว็บ
 
 ## ทดสอบหลัง Deploy
 - หน้าแรก / หน้าสินค้า / รายละเอียดสินค้า เปิดได้

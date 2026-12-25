@@ -24,9 +24,9 @@ V8 รวมส่วนแก้ไขจาก V7.1 และฟีเจอ�
 - Seed ตัวอย่างทีมช่างและ KPI เดือน 06/2569
 
 ## บัญชีทดสอบ
-- Admin: `admin@sjrope.test` / `password`
-- Staff ตัวอย่าง: `mark` / `1234`
-- Staff ตัวอย่างอื่น: `dud`, `wave`, `kob`, `chon`, `phum`, `id`, `baitoey`, `moei`, `koy` / PIN `1234`
+- Admin: `admin@sjrope.test`
+- Staff ตัวอย่าง: `mark`
+- Staff ตัวอย่างอื่น: `dud`, `wave`, `kob`, `chon`, `phum`, `id`, `baitoey`, `moei`, `koy` (รหัสและ PIN สุ่ม แสดงตอนรัน seeder)
 
 ## หมายเหตุ
 ไฟล์นี้ไม่รวม `vendor` ให้รัน `composer install` ก่อนใช้งาน

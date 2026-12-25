@@ -18,7 +18,7 @@
 - คง Backup / Export CSV: สินค้า, ออเดอร์, สมาชิก, คลังสินค้า
 - คง Social Login Status พร้อม Callback URL สำหรับ Google / Facebook / LINE
 - คง Security Headers + Force HTTPS + Login Rate Limit
-- คง Seed Protection: Production ไม่รัน DemoProductSeeder ถ้า `ALLOW_DEMO_SEED=false`
+- Seed Protection: ข้อมูลตัวอย่างใส่ได้เฉพาะเครื่องทดสอบ
 - คง Edge Case สำคัญ: ยกเลิกออเดอร์แล้วคืน Stock แค่ครั้งเดียว
 - คง Promotion Editor: แก้รูปข้างโปรโมชั่น, หัวข้อ, รายละเอียด, ปุ่ม, ลิงก์
 - คง UI Fixes: ปุ่ม/Badge/รายละเอียดไม่ติดขอบบน และ Mobile Admin ดีขึ้น
@@ -27,7 +27,6 @@
 ```bash
 php artisan optimize:clear
 php artisan migrate --force
-php artisan db:seed --force
 php artisan storage:link
 ```
 

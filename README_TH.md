@@ -36,8 +36,9 @@ DB_PASSWORD=
 ```
 
 ## Login ตัวอย่าง
-- Super Admin: admin@sjrope.test / password
-- Staff: staff@sjrope.test / password
+- Super Admin: `admin@sjrope.test`
+- Staff: `staff`
+- รหัสผ่านและ PIN สุ่มใหม่ทุกครั้ง แสดงบนหน้าจอครั้งเดียวตอนรัน seeder
 
 ## Flow ใช้งานจริง
 Guest ขอใบเสนอราคา → Admin ตรวจข้อมูล → นัดสำรวจ → สร้างใบงาน → อัปเดตสถานะ/รูปภาพ → ปิดงาน → นำไปทำผลงาน

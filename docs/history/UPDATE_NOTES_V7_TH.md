@@ -42,7 +42,7 @@
 - เพิ่มตัวอย่างรอบจ่าย 1-15/06/2569
 - เพิ่ม PayrollItem ตัวอย่างของช่าง/กรรมกรทุกคน
 - เพิ่มตัวอย่าง ช่างมาร์ค เข้างานสายและขอเบิกเงิน 500 บาท
-- เพิ่ม User พนักงาน เช่น staff1@sjrope.test ถึง staff10@sjrope.test รหัส `password`
+- เพิ่ม User พนักงาน เช่น staff1@sjrope.test ถึง staff10@sjrope.test
 
 ## Route สำคัญ
 - `/staff` หน้า Staff Dashboard
