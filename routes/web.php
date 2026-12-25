@@ -1,6 +1,7 @@
 <?php
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\{PhotoController,ShopController};
+use App\Http\Controllers\{PhotoController,QuoteLinkController,ShopController};
+use App\Http\Middleware\PrivateLink;
 use App\Support\PrivatePhotos;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Admin\{DashboardController,ServiceController,ProjectController,QuotationController,QuoteController,ArticleController,TestimonialController,SettingController,UserController,BackupController,WorkOrderController,StaffController,AttendanceController,AdvancePaymentController,PayrollController,StaffCalendarController,NotificationController,TeamController,OwnerReportController,AuditLogController};
@@ -18,6 +19,10 @@ Route::get('/quote',[ShopController::class,'quoteForm'])->name('quote.form');
 Route::get('/quote/track',[ShopController::class,'trackForm'])->name('quote.track.form');
 Route::post('/quote/track',[ShopController::class,'track'])->name('quote.track');
 Route::post('/quote',[ShopController::class,'quoteStore'])->name('quote.store');
+Route::middleware(PrivateLink::class)->where(['token'=>'[A-Za-z0-9]{64}'])->group(function(){
+ Route::get('/q/{token}',[QuoteLinkController::class,'show'])->middleware('throttle:quote-view')->name('quote.link');
+ Route::post('/q/{token}',[QuoteLinkController::class,'answer'])->middleware('throttle:quote-answer')->name('quote.answer');
+});
 Route::get('/contact',[ShopController::class,'contact'])->name('contact');
 
 Route::get('/login',[AuthController::class,'loginForm'])->name('login');

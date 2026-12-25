@@ -5,7 +5,7 @@
 @if($quote->answer_note)<blockquote class="mb-2" style="white-space:pre-line">“{{ $quote->answer_note }}”</blockquote>@endif
 @endif
 @if(session('quote_token'))
-<h2>ลิงก์สำหรับลูกค้า</h2><label for="quoteLink">คัดลอกตอนนี้ ลิงก์เต็มแสดงครั้งเดียว ถ้าหายให้สร้างลิงก์ใหม่</label><div class="d-flex flex-wrap gap-2 mb-2"><input id="quoteLink" class="form-control" style="flex:1 1 240px" readonly value="{{ url('/q/'.session('quote_token')) }}"><button type="button" class="btn btn-sj" id="copyLink">คัดลอกลิงก์</button></div>
+<h2>ลิงก์สำหรับลูกค้า</h2><label for="quoteLink">คัดลอกตอนนี้ ลิงก์เต็มแสดงครั้งเดียว ถ้าหายให้สร้างลิงก์ใหม่</label><div class="d-flex flex-wrap gap-2 mb-2"><input id="quoteLink" class="form-control" style="flex:1 1 240px" readonly value="{{ route('quote.link',session('quote_token')) }}"><button type="button" class="btn btn-sj" id="copyLink">คัดลอกลิงก์</button></div>
 @elseif($latestSent)
 <p class="mb-2">{{ $quote->token_hash ? 'ลิงก์ลูกค้าใช้งานอยู่ · ' : 'ไม่มีลิงก์ที่ใช้ได้ · ' }}{{ $quote->viewed_at ? 'ลูกค้าเปิดดูครั้งแรก '.$quote->viewed_at->format('d/m/Y H:i').' น.' : 'ลูกค้ายังไม่ได้เปิด' }}</p>
 @endif

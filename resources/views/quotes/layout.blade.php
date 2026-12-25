@@ -1,0 +1,16 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><title>@yield('title','ใบเสนอราคา') | SJ</title>
+<link rel="icon" href="{{ asset('images/sj-v9/sj-favicon.png') }}">
+{{-- Its own small style: the page must open quickly on a weak signal and ask no other site for anything. --}}
+<style>
+:root{--navy:#082B5B;--yellow:#F4B400;--text:#162233;--muted:#566270;--line:#D5DDE7;--red:#B42318;--green:#0B6B3A}
+*{box-sizing:border-box}body{margin:0;background:#F8FAFC;color:var(--text);font:16px/1.55 Tahoma,Arial,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px 16px 170px}h1,h2{color:var(--navy);line-height:1.35;margin:0 0 6px}h1{font-size:1.25rem}h2{font-size:1.125rem}p{margin:0 0 8px}
+.logo{height:44px;max-width:100%;object-fit:contain;display:block;margin-bottom:16px}.box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
+.muted{color:var(--muted)}.big{font-size:2.1rem;font-weight:700;color:var(--navy);line-height:1.2;overflow-wrap:anywhere}.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.item,.sum{display:flex;justify-content:space-between;gap:16px}.item{padding:14px 0;border-top:1px solid var(--line)}.item:first-of-type{border-top:0}.item>:first-child{overflow-wrap:anywhere;min-width:0}.sum{padding:6px 0}.total{border-top:2px solid var(--navy);margin-top:6px;padding-top:12px;font-size:1.2rem;font-weight:700;color:var(--navy)}
+.tag{display:inline-block;border-radius:6px;padding:3px 10px;font-size:.875rem;font-weight:700;margin-bottom:8px}.ok{background:#DDF3E6;color:var(--green)}.wait{background:#DCE8F8;color:var(--navy)}.off{background:#FBE4E1;color:var(--red)}
+.btn{min-height:48px;border-radius:10px;border:1px solid var(--navy);background:#fff;color:var(--navy);font:inherit;padding:8px 16px;width:100%;cursor:pointer;display:flex;align-items:center;justify-content:center;text-decoration:none}.main{background:var(--yellow);border-color:var(--yellow);color:var(--text);font-weight:700}.quiet{border-color:transparent;color:var(--red)}.btn:disabled{opacity:.6}.btn:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #1E6BFF;outline-offset:2px}
+.act{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 16px}.act>div{max-width:728px;margin:auto;display:grid;grid-template-columns:1fr 1.4fr;gap:8px 12px}.act .quiet{grid-column:1/-1;min-height:44px;padding:0}
+dialog{border:0;border-radius:16px;padding:24px;width:min(480px,calc(100vw - 32px));color:var(--text)}dialog::backdrop{background:rgba(8,43,91,.55)}dialog .btn{margin-top:10px}label{display:block;margin-bottom:4px}input,textarea{width:100%;min-height:48px;border:1px solid #8894A3;border-radius:10px;padding:10px 12px;font:inherit}
+.err{color:var(--red);margin-top:4px}.pre{white-space:pre-line;overflow-wrap:anywhere}
+</style></head><body><main><img src="{{ asset('images/sj-v9/sj-navbar-logo.png') }}" class="logo" alt="บริษัท เอสเจ ทาสีโรยตัว จำกัด">@yield('content')</main>@yield('after')</body></html>

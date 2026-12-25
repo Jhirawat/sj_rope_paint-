@@ -2,7 +2,7 @@
 
 namespace App\Support;
 
-use App\Models\{Quotation, QuoteDocument, QuoteLine, SiteSetting};
+use App\Models\{AdminNotification, Quotation, QuoteDocument, QuoteLine, SiteSetting};
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -143,6 +143,35 @@ class Quote
     public static function open(string $token): ?QuoteDocument
     {
         return QuoteDocument::with('lines')->where('token_hash', self::hash($token))->first();
+    }
+
+    /**
+     * The customer's answer to the revision on their screen.
+     * Returns "done", "changed" (a newer revision is out, nothing saved) or "closed" (link ended or expired).
+     * Pressing again, or two phones at once, gives "done" without saving anything twice.
+     */
+    public static function answer(string $token, int $revision, string $answer, ?string $name, ?string $note): string
+    {
+        $request = self::open($token)?->quotation_id;
+        if (! $request) return 'closed';
+
+        return self::locked($request, function () use ($token, $revision, $answer, $name, $note) {
+            $doc = self::open($token);
+            if (! $doc || $doc->isExpired()) return 'closed';
+            if ($doc->revision !== $revision) return 'changed';
+            if ($doc->status !== 'sent') return 'done';
+            [$status, $title] = ['accept' => ['accepted', 'ลูกค้ารับราคาแล้ว'], 'revise' => ['revise', 'ลูกค้าขอแก้ราคา'], 'decline' => ['declined', 'ลูกค้าไม่รับราคา']][$answer];
+            if ($status === 'accepted') {
+                QuoteDocument::where('quotation_id', $doc->quotation_id)->where('status', 'accepted')->update(['status' => 'superseded']);
+            }
+            $doc->update(['status' => $status, 'answered_at' => now(), 'answer_name' => $status === 'accepted' ? $name : null, 'answer_note' => $status === 'accepted' ? null : $note]);
+            $inForce = QuoteDocument::where('quotation_id', $doc->quotation_id)->where('status', 'accepted')->exists();
+            if ($inForce || $status === 'declined') $doc->quotation->update(['status' => $inForce ? 'accepted' : 'rejected']);
+            AdminNotification::create(['type' => 'quote_'.$status, 'title' => $title, 'message' => "{$doc->number} ฉบับที่ {$doc->revision} · {$doc->customer_name} · ".self::baht($doc->total).' บาท', 'url' => route('admin.quotes.show', $doc, false)]);
+            AuditTrail::log($answer, 'quote', $doc, ['status' => 'sent'], ['status' => $status, 'number' => $doc->number, 'revision' => $doc->revision, 'total' => $doc->total]);
+
+            return 'done';
+        });
     }
 
     /** Ends the old link and returns the secret of a new one. */
