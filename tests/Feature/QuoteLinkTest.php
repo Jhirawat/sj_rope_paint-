@@ -39,8 +39,48 @@ class QuoteLinkTest extends TestCase
             ->assertSee('รับราคานี้')->assertSee('ขอแก้ราคา')->assertSee('ไม่รับ')->assertDontSee('VAT');
         $page->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive')->assertHeader('Referrer-Policy', 'no-referrer');
         $this->assertStringContainsString('no-store', $page->headers->get('Cache-Control'));
-        $this->assertNotNull($doc->fresh()->viewed_at);
         $this->assertDatabaseCount('visitor_logs', 0);
+    }
+
+    public function test_only_a_page_open_in_a_browser_counts_as_seen(): void
+    {
+        [$doc, $token] = $this->sent();
+        $this->withHeader('User-Agent', 'facebookexternalhit/1.1;line-poker/1.0')->get("/q/$token")->assertOk()->assertSee("/q/$token/seen", false);
+        $this->assertNull($doc->fresh()->viewed_at, 'A link preview only fetches the page.');
+
+        $this->travelTo('2026-12-26 09:00:00');
+        $this->post("/q/$token/seen", ['revision' => 2])->assertNoContent();
+        $this->assertNull($doc->fresh()->viewed_at, 'Another revision was on the screen.');
+        $this->post("/q/$token/seen", ['revision' => 1])->assertNoContent()->assertHeader('X-Robots-Tag');
+        $this->travelTo('2026-12-26 09:05:00');
+        $this->post("/q/$token/seen", ['revision' => 1])->assertNoContent();
+        $this->assertSame('2026-12-26 09:00:00', $doc->fresh()->viewed_at->toDateTimeString());
+        $this->assertSame('sent', $doc->fresh()->status);
+    }
+
+    public function test_an_admin_looking_at_the_link_is_not_the_customer(): void
+    {
+        [$doc, $token] = $this->sent();
+        $this->actingAs(\App\Models\User::create(['name' => 'แอดมินตัวอย่าง', 'email' => 'admin@example.test', 'password' => 'not-a-real-password', 'role' => 'admin', 'is_active' => true]));
+        $this->get("/q/$token")->assertOk()->assertDontSee("/q/$token/seen", false);
+        $this->post("/q/$token/seen", ['revision' => 1])->assertNoContent();
+        $this->assertNull($doc->fresh()->viewed_at);
+    }
+
+    public function test_the_seen_signal_is_limited_and_never_stops_the_customer(): void
+    {
+        [$doc, $token] = $this->sent();
+        for ($i = 0; $i < 10; $i++) $this->post("/q/$token/seen", ['revision' => 1])->assertNoContent();
+        $this->post("/q/$token/seen", ['revision' => 1])->assertTooManyRequests();
+        $this->get("/q/$token")->assertOk();
+        $this->answer($token, ['answer' => 'accept', 'name' => 'ผู้รับตัวอย่าง']);
+        $this->assertSame('accepted', $doc->fresh()->status);
+
+        $this->post('/q/'.str_repeat('a', 64).'/seen', ['revision' => 1])->assertNoContent();
+        [$ended, $token] = $this->sent();
+        $this->travelTo($ended->valid_until->addDay());
+        $this->post("/q/$token/seen", ['revision' => 1])->assertNoContent();
+        $this->assertNull($ended->fresh()->viewed_at);
     }
 
     public function test_accepting_twice_counts_once(): void

@@ -22,6 +22,7 @@ Route::post('/quote',[ShopController::class,'quoteStore'])->name('quote.store');
 Route::middleware(PrivateLink::class)->where(['token'=>'[A-Za-z0-9]{64}'])->group(function(){
  Route::get('/q/{token}',[QuoteLinkController::class,'show'])->middleware('throttle:quote-view')->name('quote.link');
  Route::get('/q/{token}/print',[QuoteLinkController::class,'print'])->middleware('throttle:quote-view')->name('quote.print');
+ Route::post('/q/{token}/seen',[QuoteLinkController::class,'seen'])->middleware('throttle:quote-seen')->name('quote.seen');
  Route::post('/q/{token}',[QuoteLinkController::class,'answer'])->middleware('throttle:quote-answer')->name('quote.answer');
 });
 Route::get('/contact',[ShopController::class,'contact'])->name('contact');

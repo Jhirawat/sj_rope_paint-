@@ -14,12 +14,25 @@ class QuoteLinkController extends Controller
     {
         $quote = Quote::open($token);
         if (! $quote || $quote->isExpired()) return $this->closed($quote);
-        if (! $quote->viewed_at && ! auth()->check()) $quote->forceFill(['viewed_at' => now()])->saveQuietly();
 
         return response()->view('quotes.customer', [
             'quote' => $quote, 'token' => $token,
             'inForce' => QuoteDocument::where('quotation_id', $quote->quotation_id)->where('status', 'accepted')->whereKeyNot($quote->id)->first(),
         ]);
+    }
+
+    /**
+     * Sent by the page itself once it is open in a browser. Link previews and bots only fetch the page, so they do not count.
+     * Always answers the same, so it says nothing about whether a link exists.
+     */
+    public function seen(Request $request, string $token)
+    {
+        $quote = auth()->check() ? null : Quote::open($token);
+        if ($quote && ! $quote->isExpired() && $quote->revision === $request->integer('revision')) {
+            QuoteDocument::whereKey($quote->id)->whereNull('viewed_at')->update(['viewed_at' => now()]);
+        }
+
+        return response()->noContent();
     }
 
     public function print(string $token)

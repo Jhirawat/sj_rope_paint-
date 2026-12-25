@@ -23,7 +23,8 @@ $answers = [
 @if($quote->terms)<section class="box"><h2>เงื่อนไข</h2><div class="pre">{{ $quote->terms }}</div></section>@endif
 <a class="btn" href="{{ route('quote.print',$token) }}">เปิดหน้าพิมพ์หรือบันทึก PDF</a>
 @endsection
-@if($open)@section('after')
+@section('after')
+@if($open)
 <div class="act"><div><button class="btn" data-open="revise">ขอแก้ราคา</button><button class="btn main" data-open="accept">รับราคานี้</button><button class="btn quiet" data-open="decline">ไม่รับ</button></div></div>
 @foreach([
  'accept'=>['รับราคา '.Quote::baht($quote->total).' บาท','เมื่อรับแล้ว ราคาและรายการในฉบับนี้จะไม่เปลี่ยน ทีมงานจะติดต่อเรื่องมัดจำและวันเริ่มงาน','ยืนยันรับราคา'],
@@ -45,4 +46,13 @@ document.querySelectorAll('dialog form').forEach(f=>f.addEventListener('submit',
 addEventListener('pageshow',e=>{if(e.persisted) location.reload()});
 @if($errors->any() && in_array(old('answer'),['accept','revise'],true))document.getElementById(@json(old('answer'))).showModal();@endif
 </script>
-@endsection @endif
+@endif
+@if(! $quote->viewed_at && auth()->guest())
+<script>
+// Tells SJ the quotation was really opened. If this fails, nothing on the page changes.
+(()=>{let sent=false;const seen=()=>{if(sent||navigator.webdriver||document.visibilityState!=='visible')return;sent=true;
+fetch('{{ route('quote.seen',$token,false) }}',{method:'POST',keepalive:true,credentials:'same-origin',headers:{'X-CSRF-TOKEN':@json(csrf_token())},body:new URLSearchParams({revision:{{ $quote->revision }}})}).catch(()=>{})};
+addEventListener('load',()=>setTimeout(seen,1000));document.addEventListener('visibilitychange',seen);})();
+</script>
+@endif
+@endsection

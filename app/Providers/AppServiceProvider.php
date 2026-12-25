@@ -23,7 +23,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         // The customer's quotation link: per link and, against guessing, per address.
-        foreach (['quote-view' => [30, 120], 'quote-answer' => [10, 30]] as $name => [$link, $address]) {
+        foreach (['quote-view' => [30, 120], 'quote-answer' => [10, 30], 'quote-seen' => [10, 60]] as $name => [$link, $address]) {
             RateLimiter::for($name, fn ($request) => [
                 Limit::perMinute($link)->by($name.hash('sha256', (string) $request->route('token'))),
                 Limit::perMinute($address)->by($name.$request->ip()),
