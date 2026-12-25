@@ -64,7 +64,7 @@ class ShopController extends Controller
             'map_link.url'=>app()->getLocale()==='en'?'Please enter a valid Google Maps link.':'กรุณาใส่ลิงก์ Google Maps ให้ถูกต้อง'
         ]);
         $customer=Customer::firstOrCreate(['phone'=>$data['phone']], ['name'=>$data['name'],'line_id'=>$data['line_id']??null,'email'=>$data['email']??null,'address'=>trim(($data['address'] ?? '').' '.($data['subdistrict'] ?? '').' '.($data['district'] ?? '').' '.($data['province'] ?? '').' '.($data['postcode'] ?? '')) ?: ($data['location'] ?? null)]);
-        $q=Quotation::create(array_merge($data,['customer_id'=>$customer->id,'quotation_no'=>'SJQ-'.now()->format('Ymd').'-'.str_pad((string)(Quotation::count()+1),4,'0',STR_PAD_LEFT),'status'=>'new']));
+        $q=Quotation::create(array_merge($data,['customer_id'=>$customer->id,'quotation_no'=>\App\Support\DocumentNumber::request(),'status'=>'new']));
         $seenImages=[];
         foreach($request->file('images',[]) as $file){
             $fingerprint=$file->getClientOriginalName().'-'.$file->getSize();

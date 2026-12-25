@@ -2,7 +2,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Support\PrivatePhotos;
+use App\Support\{DocumentNumber,PrivatePhotos};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -23,7 +23,7 @@ class WorkOrderController extends Controller
     public function destroy(WorkOrder $workOrder){ $workOrder->delete(); return redirect()->route('admin.work-orders.index')->with('success','ลบใบงานแล้ว'); }
     public function storeFromQuotation(Quotation $quotation){
         $exists=WorkOrder::where('quotation_id',$quotation->id)->first(); if($exists) return redirect()->route('admin.work-orders.edit',$exists)->with('success','ใบงานนี้ถูกสร้างไว้แล้ว');
-        $wo=WorkOrder::create(['work_order_no'=>'SJW-'.now()->format('Ymd').'-'.str_pad((string)(WorkOrder::count()+1),4,'0',STR_PAD_LEFT),'quotation_id'=>$quotation->id,'customer_id'=>$quotation->customer_id,'service_id'=>$quotation->service_id,'customer_name'=>$quotation->name,'phone'=>$quotation->phone,'line_id'=>$quotation->line_id,'email'=>$quotation->email,'address'=>$quotation->address ?: $quotation->location,'map_link'=>$quotation->map_link,'latitude'=>$quotation->latitude,'longitude'=>$quotation->longitude,'job_type'=>$quotation->building_type,'floors'=>$quotation->floors,'details'=>$quotation->details,'scheduled_survey_at'=>$quotation->appointment_at,'status'=>'pending_survey']);
+        $wo=WorkOrder::create(['work_order_no'=>DocumentNumber::workOrder(),'quotation_id'=>$quotation->id,'customer_id'=>$quotation->customer_id,'service_id'=>$quotation->service_id,'customer_name'=>$quotation->name,'phone'=>$quotation->phone,'line_id'=>$quotation->line_id,'email'=>$quotation->email,'address'=>$quotation->address ?: $quotation->location,'map_link'=>$quotation->map_link,'latitude'=>$quotation->latitude,'longitude'=>$quotation->longitude,'job_type'=>$quotation->building_type,'floors'=>$quotation->floors,'details'=>$quotation->details,'scheduled_survey_at'=>$quotation->appointment_at,'status'=>'pending_survey']);
         WorkOrderStatusLog::create(['work_order_id'=>$wo->id,'user_id'=>auth()->id(),'to_status'=>'pending_survey','note'=>'สร้างใบงานจากใบเสนอราคา '.$quotation->quotation_no]);
         return redirect()->route('admin.work-orders.edit',$wo)->with('success','สร้างใบงานจากใบเสนอราคาแล้ว');
     }
