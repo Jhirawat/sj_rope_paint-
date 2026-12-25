@@ -21,6 +21,7 @@ $answers = [
 @foreach($quote->lines as $line)<div class="item"><div><b>{{ $line->name }}</b><div class="muted">{{ $line->unit==='lump' ? 'ราคาเหมา' : Quote::plain($line->quantity).' '.$line->unitName().' × '.Quote::baht($line->price).' บาท' }}</div></div><b class="num">{{ Quote::baht($line->amount) }}</b></div>@endforeach</section>
 <section class="box"><h2>ที่มาของยอด (บาท)</h2>@include('quotes._sums')</section>
 @if($quote->terms)<section class="box"><h2>เงื่อนไข</h2><div class="pre">{{ $quote->terms }}</div></section>@endif
+<a class="btn" href="{{ route('quote.print',$token) }}">เปิดหน้าพิมพ์หรือบันทึก PDF</a>
 @endsection
 @if($open)@section('after')
 <div class="act"><div><button class="btn" data-open="revise">ขอแก้ราคา</button><button class="btn main" data-open="accept">รับราคานี้</button><button class="btn quiet" data-open="decline">ไม่รับ</button></div></div>

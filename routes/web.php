@@ -21,6 +21,7 @@ Route::post('/quote/track',[ShopController::class,'track'])->name('quote.track')
 Route::post('/quote',[ShopController::class,'quoteStore'])->name('quote.store');
 Route::middleware(PrivateLink::class)->where(['token'=>'[A-Za-z0-9]{64}'])->group(function(){
  Route::get('/q/{token}',[QuoteLinkController::class,'show'])->middleware('throttle:quote-view')->name('quote.link');
+ Route::get('/q/{token}/print',[QuoteLinkController::class,'print'])->middleware('throttle:quote-view')->name('quote.print');
  Route::post('/q/{token}',[QuoteLinkController::class,'answer'])->middleware('throttle:quote-answer')->name('quote.answer');
 });
 Route::get('/contact',[ShopController::class,'contact'])->name('contact');
@@ -67,6 +68,7 @@ Route::middleware(['auth','role:admin,super_admin'])->prefix('admin')->name('adm
  Route::post('quotations/{quotation}/quote',[QuoteController::class,'store'])->name('quotes.store');
  Route::get('quotes/{quote}',[QuoteController::class,'show'])->name('quotes.show');
  Route::put('quotes/{quote}',[QuoteController::class,'update'])->name('quotes.update');
+ Route::get('quotes/{quote}/print',[QuoteController::class,'print'])->name('quotes.print');
  Route::post('quotes/{quote}/revise',[QuoteController::class,'revise'])->name('quotes.revise');
  Route::post('quotes/{quote}/link',[QuoteController::class,'newLink'])->name('quotes.link.store');
  Route::delete('quotes/{quote}/link',[QuoteController::class,'endLink'])->name('quotes.link.destroy');

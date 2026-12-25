@@ -174,6 +174,15 @@ class Quote
         });
     }
 
+    /** What the A4 page needs. A draft shows today's company text, a sent one the text it was sent with. */
+    public static function sheet(QuoteDocument $doc): array
+    {
+        $s = self::settings();
+        $draft = $doc->status === 'draft';
+
+        return ['quote' => $doc->load('lines'), 'company' => $draft ? self::text($s['quotation_company_info']) : $doc->company_info, 'taxId' => $draft ? ($s['tax_id'] ?? '') : $doc->tax_id];
+    }
+
     /** Ends the old link and returns the secret of a new one. */
     public static function newLink(QuoteDocument $doc): string
     {

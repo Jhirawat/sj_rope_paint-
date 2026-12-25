@@ -58,6 +58,11 @@ class QuoteController extends Controller
             : ['success' => 'ส่งแล้ว ลูกค้าเปิดลิงก์เดิมจะเห็นฉบับนี้']);
     }
 
+    public function print(QuoteDocument $quote)
+    {
+        return view('quotes.print', Quote::sheet($quote));
+    }
+
     public function revise(QuoteDocument $quote)
     {
         return redirect()->route('admin.quotes.show', Quote::revise($quote));

@@ -22,6 +22,13 @@ class QuoteLinkController extends Controller
         ]);
     }
 
+    public function print(string $token)
+    {
+        $quote = Quote::open($token);
+
+        return ! $quote || $quote->isExpired() ? $this->closed($quote) : response()->view('quotes.print', Quote::sheet($quote));
+    }
+
     public function answer(Request $request, string $token)
     {
         $check = Validator::make($request->all(), [

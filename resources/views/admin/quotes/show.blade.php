@@ -13,7 +13,7 @@ $rate = $isDraft ? $vatRate : $quote->vat_rate;
 .q-cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}.q-side{position:sticky;top:16px}
 .q-page .form-control,.q-page .form-select,.q-page .btn{min-height:44px}.q-page .form-control,.q-page .form-select{border-color:#8894A3}.q-page h2{font-size:1.15rem;font-weight:700}
 .q-page label,.q-label{font-size:.9rem;margin-bottom:4px}
-.q-line{display:grid;grid-template-columns:minmax(0,1fr) 96px 96px 116px 116px 44px;gap:8px;align-items:start;padding:12px 0;border-top:1px solid var(--admin-border)}.q-line label{display:none}
+.q-line{display:grid;grid-template-columns:minmax(0,1fr) 84px 80px 100px 104px 44px;gap:8px;align-items:start;padding:12px 0;border-top:1px solid var(--admin-border)}.q-line label{display:none}
 .q-head{border:0;padding:0 0 6px;font-size:.875rem}.num{text-align:right;font-variant-numeric:tabular-nums}
 .q-amount{min-height:44px;display:flex;align-items:center;justify-content:flex-end;font-weight:700}.q-line .btn{padding:0;width:44px}
 .q-sum{display:flex;justify-content:space-between;gap:16px;padding:6px 0}.q-total{border-top:2px solid currentColor;margin-top:6px;padding-top:12px;font-size:1.25rem;font-weight:700}
@@ -23,7 +23,7 @@ $rate = $isDraft ? $vatRate : $quote->vat_rate;
 .q-bar{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--admin-card);border-top:1px solid var(--admin-border);padding:10px 16px;gap:12px;align-items:center;justify-content:space-between;z-index:1020}.q-wide{display:none!important}}
 </style>
 <div class="q-page">
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><h1 class="h3 mb-1">ใบเสนอราคา {{ $quote->number }}</h1><span class="badge fs-6 text-bg-{{ $colour }}">{{ $words }}</span> <span class="text-muted">ฉบับที่ {{ $quote->revision }} · จากคำขอ <a href="{{ route('admin.quotations.show',$quote->quotation_id) }}">{{ $quote->quotation->quotation_no }}</a></span></div></div>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><h1 class="h3 mb-1">ใบเสนอราคา {{ $quote->number }}</h1><span class="badge fs-6 text-bg-{{ $colour }}">{{ $words }}</span> <span class="text-muted">ฉบับที่ {{ $quote->revision }} · จากคำขอ <a href="{{ route('admin.quotations.show',$quote->quotation_id) }}">{{ $quote->quotation->quotation_no }}</a></span></div><a class="btn btn-outline-primary" target="_blank" href="{{ route('admin.quotes.print',$quote) }}"><i class="fa-solid fa-print"></i> พิมพ์ / PDF</a></div>
 @if($quote->quotation->quotes->count()>1)<p class="d-flex flex-wrap gap-2 align-items-center">ฉบับอื่น: @foreach($quote->quotation->quotes->reject(fn($q)=>$q->is($quote)) as $other)<a class="btn btn-sm btn-outline-primary" href="{{ route('admin.quotes.show',$other) }}">ฉบับที่ {{ $other->revision }} · {{ $other->state()[1] }}</a>@endforeach</p>@endif
 @includeWhen(! $isDraft, 'admin.quotes._sent')
 <form method="post" action="{{ route('admin.quotes.update',$quote) }}" id="quoteForm" novalidate>@csrf @method('put')
