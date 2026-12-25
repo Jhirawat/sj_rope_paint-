@@ -97,7 +97,7 @@ class QuoteAdminTest extends TestCase
 
     public function test_the_settings_hold_the_defaults_and_vat_needs_a_tax_number(): void
     {
-        $this->actingAs($this->user());
+        $this->actingAs($this->user('super_admin'));
         $settings = ['quote_valid_days' => '45', 'quote_deposit_percent' => '60', 'vat_registered' => '1', 'vat_rate' => '7', 'tax_id' => ''];
         $this->patch('/admin/settings', $settings)->assertSessionHasErrors('tax_id');
         $this->patch('/admin/settings', ['quote_deposit_percent' => '101'] + $settings)->assertSessionHasErrors('quote_deposit_percent');

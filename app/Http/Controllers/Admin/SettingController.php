@@ -4,10 +4,14 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\SiteSetting;
 use App\Support\{AuditTrail,Quote,WorkRules};
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\{DB,Validator};
 
 class SettingController extends Controller
 {
+    /** Only the owner changes these. The tax number is here because clearing it turns VAT off. */
+    private const VAT = ['vat_registered', 'vat_rate', 'tax_id'];
+
     public function edit()
     {
         return view('admin.settings.edit', ['settings'=>SiteSetting::pluck('value','key')]);
@@ -15,8 +19,11 @@ class SettingController extends Controller
 
     public function update(Request $r)
     {
-        $r->validate(WorkRules::validation() + Quote::validation($r->boolean('vat_registered')), ['quote_valid_days.*'=>'กรอกจำนวนวัน 1–365','quote_deposit_percent.*'=>'กรอกมัดจำ 0–100%','vat_rate.*'=>'กรอกอัตรา VAT 0.01–30%','tax_id.*'=>'เปิด VAT ต้องกรอกเลขประจำตัวผู้เสียภาษี 13 หลัก ในแท็บข้อมูลบริษัท','work_end.after'=>'เวลาเลิกงานต้องหลังเวลาเริ่มงาน','*.date_format'=>'กรอกเวลาเป็น ชม.:นาที','break_minutes.*'=>'กรอกนาทีพัก 0–240','ot_rate.*'=>'กรอกตัวเลข 1–10 เท่า','holiday_rate.*'=>'กรอกตัวเลข 1–10 เท่า','holiday_ot_rate.*'=>'กรอกตัวเลข 1–10 เท่า','*.required'=>'กรอกช่องนี้']);
-        $data = $r->except(['_token','_method','logo','favicon','logo_nav_th','logo_nav_en','logo_footer_th','logo_footer_en','logo_light','logo_dark','hero_image','og_image']);
+        $locked = $r->user()->isOwner() ? [] : [...array_keys(WorkRules::DEFAULTS), ...self::VAT];
+        // Every key is plain a-z and _. MySQL would read OT_RATE as ot_rate, so nothing else gets through.
+        $input = array_filter($r->except($locked), fn($k)=>preg_match('/^[a-z_]+\z/', (string)$k), ARRAY_FILTER_USE_KEY);
+        Validator::make($input, WorkRules::validation() + Quote::validation(!empty($input['vat_registered'])), ['quote_valid_days.*'=>'กรอกจำนวนวัน 1–365','quote_deposit_percent.*'=>'กรอกมัดจำ 0–100%','vat_rate.*'=>'กรอกอัตรา VAT 0.01–30%','tax_id.*'=>'เปิด VAT ต้องกรอกเลขประจำตัวผู้เสียภาษี 13 หลัก ในแท็บข้อมูลบริษัท','work_end.after'=>'เวลาเลิกงานต้องหลังเวลาเริ่มงาน','*.date_format'=>'กรอกเวลาเป็น ชม.:นาที','break_minutes.*'=>'กรอกนาทีพัก 0–240','ot_rate.*'=>'กรอกตัวเลข 1–10 เท่า','holiday_rate.*'=>'กรอกตัวเลข 1–10 เท่า','holiday_ot_rate.*'=>'กรอกตัวเลข 1–10 เท่า','*.required'=>'กรอกช่องนี้'])->validate();
+        $data = Arr::except($input, ['_token','_method','logo','favicon','logo_nav_th','logo_nav_en','logo_footer_th','logo_footer_en','logo_light','logo_dark','hero_image','og_image']);
         foreach(['contact_phones','social_links'] as $jsonKey){
             if(isset($data[$jsonKey]) && is_array($data[$jsonKey])){
                 $rows=[];

@@ -23,5 +23,7 @@ class User extends Authenticatable {
     public function canManage(?User $other): bool { return $this->role==='super_admin' || $other?->role!=='super_admin'; }
     /** The roles this person may give to an account. */
     public function assignableRoles(): array { return $this->role==='super_admin' ? ['super_admin','admin','staff'] : ['admin','staff']; }
+    /** Working hours, pay rates and VAT are the owner's to change. */
+    public function isOwner(): bool { return $this->role==='super_admin'; }
     public function isAdmin(): bool { return in_array($this->role,['staff','admin','super_admin'],true); }
 }

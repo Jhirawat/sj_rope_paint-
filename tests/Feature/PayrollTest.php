@@ -17,6 +17,11 @@ class PayrollTest extends TestCase
         return $this->admin ??= User::create(['name' => 'แอดมินตัวอย่าง', 'email' => 'admin@example.test', 'password' => 'not-a-real-password', 'role' => 'admin', 'is_active' => true]);
     }
 
+    private function owner(): User
+    {
+        return User::firstOrCreate(['email' => 'owner@example.test'], ['name' => 'เจ้าของตัวอย่าง', 'password' => 'not-a-real-password', 'role' => 'super_admin', 'is_active' => true]);
+    }
+
     private function worker(string $name = 'ช่างตัวอย่าง', float $wage = 500): Employee
     {
         $user = User::create(['name' => $name, 'email' => md5($name).'@example.test', 'password' => 'not-a-real-password', 'role' => 'staff', 'is_active' => true]);
@@ -143,7 +148,7 @@ class PayrollTest extends TestCase
     public function test_the_owner_sets_the_hours_and_rates_and_is_warned_below_the_minimum(): void
     {
         $worker = $this->worker();
-        $this->actingAs($this->admin());
+        $this->actingAs($this->owner());
         $rules = ['work_start' => '08:00', 'work_end' => '17:00', 'break_start' => '12:00', 'break_minutes' => 60, 'ot_rate' => 2, 'holiday_rate' => 2, 'holiday_ot_rate' => 3];
         $this->patch('/admin/settings', $rules)->assertSessionHasNoErrors()->assertSessionMissing('warning');
         $this->clock($worker, '2026-12-02', '08:00', '18:00');
@@ -151,6 +156,7 @@ class PayrollTest extends TestCase
         $this->assertFalse(AttendanceRecord::sole()->is_late);
         $this->assertEquals(625, $this->line($this->period(), $worker)->gross_amount);
 
+        $this->actingAs($this->owner());
         $this->patch('/admin/settings', ['ot_rate' => 1.25] + $rules)->assertSessionHasNoErrors()->assertSessionHas('warning');
         $this->patch('/admin/settings', ['work_end' => '07:00'] + $rules)->assertSessionHasErrors('work_end');
         $this->patch('/admin/settings', ['ot_rate' => 'x'] + $rules)->assertSessionHasErrors('ot_rate');
@@ -351,7 +357,7 @@ class PayrollTest extends TestCase
 
     public function test_the_settings_page_shows_the_work_rules_and_saves_them(): void
     {
-        $page = $this->actingAs($this->admin())->get('/admin/settings')->assertOk()->getContent();
+        $page = $this->actingAs($this->owner())->get('/admin/settings')->assertOk()->getContent();
         foreach (['work_start' => '07:30', 'work_end' => '16:30', 'break_start' => '12:00', 'break_minutes' => '60', 'ot_rate' => '1.5', 'holiday_rate' => '2', 'holiday_ot_rate' => '3'] as $name => $value) {
             $this->assertMatchesRegularExpression('/name="'.$name.'"[^>]*value="'.$value.'"/', $page);
         }
@@ -365,7 +371,7 @@ class PayrollTest extends TestCase
     public function test_saving_other_settings_is_not_logged_as_a_change_of_rules(): void
     {
         $rules = ['work_start' => '07:30', 'work_end' => '16:30', 'break_start' => '12:00', 'break_minutes' => '60', 'ot_rate' => '1.5', 'holiday_rate' => '2', 'holiday_ot_rate' => '3'];
-        $this->actingAs($this->admin())->patch('/admin/settings', ['company_name' => 'ตัวอย่าง'] + $rules);
+        $this->actingAs($this->owner())->patch('/admin/settings', ['company_name' => 'ตัวอย่าง'] + $rules);
         $this->assertSame(0, \App\Models\AuditLog::where('module', 'work_rules')->count());
         $this->patch('/admin/settings', ['ot_rate' => '2'] + $rules);
         $this->assertSame(1, \App\Models\AuditLog::where('module', 'work_rules')->count());
@@ -428,7 +434,7 @@ class PayrollTest extends TestCase
         $this->post("/admin/advances/{$advance->id}/approve")->assertSessionHasErrors();
         $this->post('/admin/advances', ['employee_id' => $worker->id, 'amount' => 200, 'request_date' => '2026-12-05'])->assertSessionHasErrors();
         $this->post('/admin/staff-calendar/holidays', ['holiday_date' => '2026-12-02', 'title_th' => 'วันหยุด', 'type' => 'public_holiday'])->assertSessionHasErrors();
-        $this->patch('/admin/settings', ['work_start' => '10:00'])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner())->patch('/admin/settings', ['work_start' => '10:00'])->assertSessionHasNoErrors();
 
         $line = $this->line($period, $worker);
         $this->assertEquals([500, 500, 500], [$line->daily_wage, $line->gross_amount, $line->net_amount]);
