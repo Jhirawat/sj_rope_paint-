@@ -7,4 +7,5 @@ class Quotation extends Model {
     public function customer(){return $this->belongsTo(Customer::class);}
     public function service(){return $this->belongsTo(Service::class);}
     public function images(){return $this->hasMany(QuotationImage::class);}
+    public function quotes(){return $this->hasMany(QuoteDocument::class)->orderByDesc('revision');}
 }
