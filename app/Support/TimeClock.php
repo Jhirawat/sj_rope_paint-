@@ -18,13 +18,18 @@ class TimeClock
             $date = $at->toDateString();
             $record = AttendanceRecord::where('employee_id', $employee->id)->whereDate('work_date', $date)->first();
             $segments = WorkSegment::where('employee_id', $employee->id)->whereDate('work_date', $date)->get();
-            if ($record && ! $record->check_out_at) {
+            if ($at->isFuture()) {
+                throw ValidationException::withMessages(['check_in_time' => 'เวลานี้ยังมาไม่ถึง']);
+            }
+            if ($record && ! $record->check_in_at) {
+                $record->update(['check_in_at' => $at]);
+            } elseif ($record && ! $record->check_out_at) {
                 throw ValidationException::withMessages(['work_date' => 'วันนี้เข้างานแล้ว หากต้องการแก้ไขให้แจ้งหัวหน้าช่างหรือ Admin']);
             }
-            if ($record && $record->check_out_at->gt($at)) {
+            if ($record?->check_out_at?->gt($at)) {
                 throw ValidationException::withMessages(['work_date' => 'เวลาเริ่มต้องไม่ก่อนเวลาออกงานช่วงก่อนหน้า']);
             }
-            if ($record && $segments->isEmpty()) {
+            if ($record?->check_out_at && $segments->isEmpty()) {
                 // The first spell was kept before spells existed.
                 WorkSegment::create(['employee_id' => $employee->id, 'work_order_id' => $record->work_order_id, 'work_date' => $date, 'started_at' => $record->check_in_at, 'ended_at' => $record->check_out_at]);
             }
@@ -50,12 +55,55 @@ class TimeClock
             $date = $record->work_date->toDateString();
             $segment = WorkSegment::where('employee_id', $record->employee_id)->whereDate('work_date', $date)->whereNull('ended_at')->latest('started_at')->first()
                 ?? new WorkSegment(['employee_id' => $record->employee_id, 'work_order_id' => $record->work_order_id, 'work_date' => $date, 'started_at' => $record->check_in_at]);
-            if ($at->toDateString() !== $date || $at->lt($segment->started_at)) {
+            if ($at->toDateString() !== $date || $at->lt($segment->started_at) || $at->isFuture()) {
                 throw ValidationException::withMessages(['work_date' => 'เวลาออกงานต้องอยู่ในวันเดียวกันและไม่ก่อนเวลาเข้างาน']);
             }
             $segment->fill(['ended_at' => $at, 'end_photo' => $details['check_out_photo'] ?? null])->save();
             $record->update(['note' => self::note($record, $details['note'] ?? null), 'check_out_at' => $at, 'status' => 'checked_out'] + $details);
         });
+    }
+
+    /** Replaces the spells of one day with the times an admin typed: [['id' => 5, 'start' => '07:30', 'end' => '16:30'], ...]. */
+    public static function setDay(int $employeeId, string $date, array $times): void
+    {
+        $fail = fn (string $message) => throw ValidationException::withMessages(['times' => $message]);
+        $spells = collect($times)->filter(fn ($t) => ($t['start'] ?? null) || ($t['end'] ?? null))->sortBy('start')->values();
+        $previous = null;
+        foreach ($spells as $i => $t) {
+            if (empty($t['start'])) {
+                $fail('กรอกเวลาเริ่มของทุกช่วง');
+            }
+            if (empty($t['end']) && $i < $spells->count() - 1) {
+                $fail('มีได้เฉพาะช่วงสุดท้ายที่ยังไม่ออกงาน');
+            }
+            if (! empty($t['end']) && $t['end'] <= $t['start']) {
+                $fail('เวลาออกต้องหลังเวลาเข้า');
+            }
+            if ($previous && $t['start'] < $previous) {
+                $fail('ช่วงเวลาทับกัน');
+            }
+            if (Carbon::parse("$date ".($t['end'] ?? null ?: $t['start']))->isFuture()) {
+                $fail('เวลานี้ยังมาไม่ถึง');
+            }
+            $previous = $t['end'] ?? null;
+        }
+        $kept = WorkSegment::where('employee_id', $employeeId)->whereDate('work_date', $date)->get()->keyBy('id');
+        $record = AttendanceRecord::where('employee_id', $employeeId)->whereDate('work_date', $date)->first();
+        foreach ($spells as $t) {
+            $segment = $kept->pull((int) ($t['id'] ?? 0)) ?? new WorkSegment(['employee_id' => $employeeId, 'work_date' => $date, 'work_order_id' => $record?->work_order_id]);
+            $segment->fill(['started_at' => "$date {$t['start']}", 'ended_at' => empty($t['end']) ? null : "$date {$t['end']}"])->save();
+        }
+        $kept->each->delete();
+        if ($spells->isEmpty()) {
+            $record?->update(['check_in_at' => null, 'check_out_at' => null, 'is_late' => false, 'late_minutes' => 0]);
+            self::syncLateWarnings($employeeId, $date);
+
+            return;
+        }
+        $end = $spells->last()['end'] ?? null;
+        ($record ?? new AttendanceRecord(['employee_id' => $employeeId, 'work_date' => $date]))->fill([
+            'check_in_at' => "$date {$spells->first()['start']}", 'check_out_at' => $end ? "$date $end" : null, 'status' => 'manual_adjusted',
+        ])->save();
     }
 
     private static function note(AttendanceRecord $record, ?string $more): ?string
