@@ -54,7 +54,7 @@ class DatabaseSeeder extends Seeder {
    'logo_nav_th_path'=>'images/sj-v9/sj-navbar-logo.png','logo_nav_en_path'=>'images/sj-v9/sj-navbar-logo.png',
    'favicon_path'=>'images/sj-v9/sj-favicon.png','footer_logo_path'=>'images/sj-v9/sj-footer-logo.png','og_image_path'=>'images/sj-v9/sj-branding-board.png',
    'quotation_company_info'=>'บริษัท เอสเจ ทาสีโรยตัว จำกัด\n081-353-7779 คุณอิ้ด | 092-284-5996 คุณก้อย\n1309/15 (ทรายใต้) ถ.ชลประทาน ต.ชะอำ อ.ชะอำ จ.เพชรบุรี 76120',
-   'quotation_terms'=>'ใบเสนอราคามีอายุ 15 วัน\nราคาจริงขึ้นอยู่กับการสำรวจหน้างาน\nทีมงานจะติดต่อกลับเพื่อยืนยันรายละเอียด',
+   'quotation_terms'=>'ราคาจริงขึ้นอยู่กับการสำรวจหน้างาน\nทีมงานจะติดต่อกลับเพื่อยืนยันรายละเอียด',
    'hero_title_th'=>'งานทาสีโรยตัว มาตรฐานสูง ปลอดภัย ใส่ใจคุณภาพ','hero_title_en'=>'Rope Access Painting with Safety and Quality Standards',
    'hero_subtitle_th'=>'ทีมงานคุณภาพ ผ่านประสบการณ์หน้างานจริง พร้อมสำรวจหน้างานและประเมินราคาอย่างชัดเจน',
    'hero_subtitle_en'=>'Quality team with real on-site experience. Clear site survey, quotation and professional handover.',

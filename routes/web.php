@@ -3,7 +3,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\{PhotoController,ShopController};
 use App\Support\PrivatePhotos;
 use App\Http\Controllers\Auth\AuthController;
-use App\Http\Controllers\Admin\{DashboardController,ServiceController,ProjectController,QuotationController,ArticleController,TestimonialController,SettingController,UserController,BackupController,WorkOrderController,StaffController,AttendanceController,AdvancePaymentController,PayrollController,StaffCalendarController,NotificationController,TeamController,OwnerReportController,AuditLogController};
+use App\Http\Controllers\Admin\{DashboardController,ServiceController,ProjectController,QuotationController,QuoteController,ArticleController,TestimonialController,SettingController,UserController,BackupController,WorkOrderController,StaffController,AttendanceController,AdvancePaymentController,PayrollController,StaffCalendarController,NotificationController,TeamController,OwnerReportController,AuditLogController};
 use App\Http\Controllers\Staff\{PinController,StaffPortalController};
 
 Route::get('/language/{locale}',[ShopController::class,'language'])->name('language.switch');
@@ -59,6 +59,12 @@ Route::middleware(['auth','role:admin,super_admin'])->prefix('admin')->name('adm
  Route::get('quotations/{quotation}',[QuotationController::class,'show'])->name('quotations.show');
  Route::patch('quotations/{quotation}',[QuotationController::class,'update'])->name('quotations.update');
  Route::post('quotations/{quotation}/create-work-order',[WorkOrderController::class,'storeFromQuotation'])->name('quotations.create-work-order');
+ Route::post('quotations/{quotation}/quote',[QuoteController::class,'store'])->name('quotes.store');
+ Route::get('quotes/{quote}',[QuoteController::class,'show'])->name('quotes.show');
+ Route::put('quotes/{quote}',[QuoteController::class,'update'])->name('quotes.update');
+ Route::post('quotes/{quote}/revise',[QuoteController::class,'revise'])->name('quotes.revise');
+ Route::post('quotes/{quote}/link',[QuoteController::class,'newLink'])->name('quotes.link.store');
+ Route::delete('quotes/{quote}/link',[QuoteController::class,'endLink'])->name('quotes.link.destroy');
  Route::get('work-orders/{workOrder}/print',[WorkOrderController::class,'print'])->name('work-orders.print');
  Route::post('work-orders/{workOrder}/checkin',[WorkOrderController::class,'checkin'])->name('work-orders.checkin');
  Route::post('work-orders/{workOrder}/sign',[WorkOrderController::class,'sign'])->name('work-orders.sign');

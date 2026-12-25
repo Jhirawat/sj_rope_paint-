@@ -14,6 +14,10 @@ use Illuminate\Validation\ValidationException;
 class Quote
 {
     public const DEFAULTS = ['quote_valid_days' => 30, 'quote_deposit_percent' => 70, 'vat_registered' => 0, 'vat_rate' => 7];
+    public const TEXTS = [
+        'quotation_company_info' => "บริษัท เอสเจ ทาสีโรยตัว จำกัด\nรับทาสีอาคารสูง / โรยตัวซ่อมอาคาร / กันซึม / ล้างกระจก",
+        'quotation_terms' => "ราคานี้รวมค่าแรงและวัสดุตามรายการข้างต้น\nงานที่เพิ่มจากรายการนี้คิดราคาแยก โดยแจ้งก่อนทำ",
+    ];
     public const DEPOSIT_REASON = 'มัดจำเป็นค่าอุปกรณ์และวัสดุที่ต้องซื้อก่อนเริ่มงาน และค่าแรงช่วงแรกของทีมช่าง';
 
     /** The highest total, in satang. Keeps every sum within whole numbers and the work order's income column. */
@@ -21,9 +25,19 @@ class Quote
 
     public static function settings(): array
     {
-        $keys = [...array_keys(self::DEFAULTS), 'tax_id', 'quotation_company_info', 'quotation_terms'];
+        $keys = [...array_keys(self::DEFAULTS), ...array_keys(self::TEXTS), 'tax_id'];
 
-        return array_filter(SiteSetting::whereIn('key', $keys)->pluck('value', 'key')->all(), fn ($v) => $v !== null && $v !== '') + self::DEFAULTS;
+        return array_filter(SiteSetting::whereIn('key', $keys)->pluck('value', 'key')->all(), fn ($v) => $v !== null && $v !== '') + self::DEFAULTS + self::TEXTS;
+    }
+
+    public static function validation(bool $registered): array
+    {
+        return [
+            'quote_valid_days' => 'sometimes|required|integer|between:1,365',
+            'quote_deposit_percent' => 'sometimes|required|integer|between:0,100',
+            'vat_registered' => 'sometimes|required|boolean',
+            'vat_rate' => 'sometimes|required|numeric|decimal:0,2|between:0.01,30',
+        ] + ($registered ? ['tax_id' => 'required|digits:13'] : []);
     }
 
     /** The VAT rate in hundredths of a percent; 0 unless the owner says the business is registered. */
@@ -43,7 +57,7 @@ class Quote
             $doc = QuoteDocument::create([
                 'quotation_id' => $request->id, 'number' => DocumentNumber::quote(), 'revision' => 1, 'status' => 'draft',
                 'customer_name' => $request->name, 'site' => $request->location, 'address' => $request->address, 'job' => $request->details_short ?: $request->service?->title_th,
-                'terms' => self::text($s['quotation_terms'] ?? ''), 'deposit_percent' => (int) $s['quote_deposit_percent'], 'vat_rate' => self::vatRate(),
+                'terms' => self::terms($s['quotation_terms']), 'deposit_percent' => (int) $s['quote_deposit_percent'], 'vat_rate' => self::vatRate(),
                 'valid_until' => today()->addDays((int) $s['quote_valid_days']), 'created_by' => auth()->id(),
             ]);
             AuditTrail::log('create', 'quote', $doc, [], ['number' => $doc->number, 'revision' => 1]);
@@ -101,7 +115,7 @@ class Quote
             $token = $hash ? null : Str::random(64);
             $doc->update([
                 'status' => 'sent', 'sent_at' => now(), 'token_hash' => $hash ?? self::hash($token),
-                'company_info' => self::text($s['quotation_company_info'] ?? ''), 'tax_id' => $s['tax_id'] ?? null,
+                'company_info' => self::text($s['quotation_company_info']), 'tax_id' => $s['tax_id'] ?? null,
             ]);
             $doc->quotation->update(['status' => 'quoted']);
             AuditTrail::log('send', 'quote', $doc, [], ['number' => $doc->number, 'revision' => $doc->revision, 'total' => $doc->total]);
@@ -183,6 +197,12 @@ class Quote
     private static function text(string $text): string
     {
         return trim(str_replace('\n', "\n", $text));
+    }
+
+    /** The last day has its own field now, so an old "valid for 15 days" line is left out. */
+    private static function terms(string $text): string
+    {
+        return implode("\n", preg_grep('/อายุ\s*\d+\s*วัน/u', explode("\n", self::text($text)), PREG_GREP_INVERT));
     }
 
     private static function hash(string $token): string
