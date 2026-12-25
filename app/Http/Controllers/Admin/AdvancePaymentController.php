@@ -40,13 +40,15 @@ class AdvancePaymentController extends Controller
             ->whereBetween('request_date', $this->periodRange($data['request_date']))
             ->whereIn('status',['approved','paid','pending'])->sum('amount');
         $special = ($existing + $amount) > 1000 || $amount > 1000;
+        $advance = DB::transaction(function () use ($data, $amount, $special) {
         Payroll::assertOpen($data['request_date'], $data['request_date'], 'request_date');
-        $advance = AdvancePayment::create([
+        return AdvancePayment::create([
             'employee_id'=>$data['employee_id'], 'requested_by'=>auth()->id(), 'amount'=>$amount,
             'request_date'=>$data['request_date'], 'reason'=>$data['reason'] ?? null, 'note'=>$data['note'] ?? null,
             'status'=>'pending', 'is_special_request'=>$special,
             'special_request_note'=>$special ? 'ยอดเบิกเกิน 1,000 บาท/รอบ ต้องให้เจ้าของอนุมัติพิเศษ' : null,
         ]);
+        });
         $employee = Employee::find($data['employee_id']);
         AdminNotification::create([
             'type'=>$special?'advance_special_requested':'advance_requested',

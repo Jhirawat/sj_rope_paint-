@@ -239,13 +239,132 @@ class PayrollTest extends TestCase
         $this->assertDatabaseCount('employee_wages', 1);
     }
 
+    /** Opens the pay page, ticks the box if there is one and confirms, as an admin does. */
+    private function confirmReviewed(PayrollPeriod $period)
+    {
+        $page = $this->actingAs($this->admin())->get("/admin/payroll/{$period->id}")->assertOk()->getContent();
+        preg_match('/name="pending_key" value="([^"]+)"/', $page, $key);
+
+        return $this->post("/admin/payroll/{$period->id}/confirm", $key ? ['reviewed' => 1, 'pending_key' => $key[1]] : []);
+    }
+
+    public function test_overtime_and_advances_that_wait_are_listed_and_need_a_tick(): void
+    {
+        $worker = $this->worker('ช่างค้างโอที');
+        $other = $this->worker('ช่างค้างเบิก');
+        $this->clock($worker, '2026-12-02', '07:30', '18:30');
+        \App\Models\AdvancePayment::create(['employee_id' => $other->id, 'amount' => 300, 'request_date' => '2026-12-05', 'status' => 'pending']);
+        \App\Models\AdvancePayment::create(['employee_id' => $other->id, 'amount' => 999, 'request_date' => '2026-12-20', 'status' => 'pending']);
+        $period = $this->period();
+        $this->travelTo('2026-12-16 09:00');
+        $this->actingAs($this->admin())->get("/admin/payroll/{$period->id}")
+            ->assertSeeInOrder(['OT ที่ยังไม่อนุมัติ', 'ช่างค้างโอที', '02/12/2026', '2.00', 'เงินเบิกที่ยังรออนุมัติ', 'ช่างค้างเบิก', '05/12/2026', '300.00', 'ตรวจแล้ว ยืนยันต่อ'])
+            ->assertDontSee('999.00')->assertDontSee('วันสุดท้ายของงวด');
+
+        $this->post("/admin/payroll/{$period->id}/confirm")->assertSessionHasErrors('reviewed');
+        $this->post("/admin/payroll/{$period->id}/confirm", ['reviewed' => 1])->assertSessionHasErrors('reviewed');
+        $this->assertSame('draft', $period->fresh()->status);
+        $this->confirmReviewed($period)->assertSessionHasNoErrors();
+        $this->assertSame('confirmed', $period->fresh()->status);
+    }
+
+    public function test_something_new_after_the_page_was_opened_must_be_looked_at_too(): void
+    {
+        $worker = $this->worker();
+        $this->clock($worker, '2026-12-02', '07:30', '18:30');
+        $period = $this->period();
+        $this->travelTo('2026-12-16 09:00');
+        preg_match('/name="pending_key" value="([^"]+)"/', $this->actingAs($this->admin())->get("/admin/payroll/{$period->id}")->getContent(), $key);
+        \App\Models\AdvancePayment::create(['employee_id' => $worker->id, 'amount' => 300, 'request_date' => '2026-12-05', 'status' => 'pending']);
+        $this->post("/admin/payroll/{$period->id}/confirm", ['reviewed' => 1, 'pending_key' => $key[1]])->assertSessionHasErrors('reviewed');
+        $this->assertSame('draft', $period->fresh()->status);
+    }
+
+    public function test_confirming_on_the_last_day_warns_and_needs_a_tick(): void
+    {
+        $period = $this->period();
+        $this->travelTo('2026-12-15 17:00');
+        $this->actingAs($this->admin())->get("/admin/payroll/{$period->id}")->assertSee('วันสุดท้ายของงวด')->assertSee('ตรวจแล้ว ยืนยันต่อ');
+        $this->post("/admin/payroll/{$period->id}/confirm")->assertSessionHasErrors('reviewed');
+        $this->assertSame('draft', $period->fresh()->status);
+        $this->confirmReviewed($period)->assertSessionHasNoErrors();
+        $this->assertSame('confirmed', $period->fresh()->status);
+    }
+
+    public function test_nothing_waiting_means_no_tick(): void
+    {
+        $worker = $this->worker();
+        $this->clock($worker, '2026-12-02', '07:30', '18:30');
+        $this->approveOvertime($worker, '2026-12-02');
+        $period = $this->period();
+        $this->travelTo('2026-12-16 09:00');
+        $this->actingAs($this->admin())->get("/admin/payroll/{$period->id}")->assertDontSee('ตรวจแล้ว ยืนยันต่อ');
+        $this->post("/admin/payroll/{$period->id}/confirm")->assertSessionHasNoErrors();
+        $this->assertSame('confirmed', $period->fresh()->status);
+    }
+
+    public function test_a_worker_still_clocked_in_is_shown_before_anyone_presses_confirm(): void
+    {
+        $worker = $this->worker('ช่างลืมออก');
+        $this->clock($worker, '2026-12-02', '07:30', '12:00');
+        $this->travelTo('2026-12-02 13:00');
+        $this->actingAs($worker->user)->post('/staff/check-in', ['photo' => \Illuminate\Http\UploadedFile::fake()->image('p.jpg', 10, 10)]);
+        $period = $this->period();
+        $this->travelTo('2026-12-16 09:00');
+        $this->actingAs($this->admin())->get("/admin/payroll/{$period->id}")->assertSeeInOrder(['ยังไม่ได้ลงเวลาออก', 'ช่างลืมออก', '02/12/2026']);
+        $this->confirmReviewed($period)->assertSessionHasErrors('period');
+    }
+
+    public function test_the_correction_form_says_which_period_will_pay_it(): void
+    {
+        $worker = $this->worker();
+        $period = $this->confirmed($worker);
+        $this->get("/admin/payroll/{$period->id}")->assertSee('รอบจ่าย 16-31 12/2026')->assertSee('บันทึกรายการปรับยอด')->assertSee('name="target_start" value="2026-12-16"', false);
+        $this->assertSame(1, PayrollPeriod::count(), 'Looking at the page creates nothing.');
+
+        // Someone confirms the next period while this page is open: the promise on it no longer holds.
+        PayrollPeriod::create(['name' => 'งวดถัดไป', 'start_date' => '2026-12-16', 'end_date' => '2026-12-31', 'status' => 'confirmed']);
+        $form = ['employee_id' => $worker->id, 'direction' => 'add', 'amount' => 50, 'reason' => 'ทดสอบ', 'request_key' => 'a1b2c3d4-0000-4000-8000-000000000005', 'target_start' => '2026-12-16'];
+        $this->post("/admin/payroll/{$period->id}/adjustments", $form)->assertSessionHasErrors('target_start');
+        $this->assertDatabaseCount('payroll_adjustments', 0);
+        $this->get("/admin/payroll/{$period->id}")->assertSee('รอบจ่าย 1-15 01/2027')->assertSee('name="target_start" value="2027-01-01"', false);
+        $this->post("/admin/payroll/{$period->id}/adjustments", ['target_start' => '2027-01-01'] + $form)->assertSessionHasNoErrors();
+    }
+
+    public function test_a_draft_period_has_no_correction_form(): void
+    {
+        $this->actingAs($this->admin())->get("/admin/payroll/{$this->period()->id}")->assertDontSee('บันทึกรายการปรับยอด');
+    }
+
+    public function test_the_settings_page_shows_the_work_rules_and_saves_them(): void
+    {
+        $page = $this->actingAs($this->admin())->get('/admin/settings')->assertOk()->getContent();
+        foreach (['work_start' => '07:30', 'work_end' => '16:30', 'break_start' => '12:00', 'break_minutes' => '60', 'ot_rate' => '1.5', 'holiday_rate' => '2', 'holiday_ot_rate' => '3'] as $name => $value) {
+            $this->assertMatchesRegularExpression('/name="'.$name.'"[^>]*value="'.$value.'"/', $page);
+        }
+        $this->patch('/admin/settings', ['ot_rate' => '2'])->assertSessionHasNoErrors();
+        $this->assertMatchesRegularExpression('/name="ot_rate"[^>]*value="2"/', $this->get('/admin/settings')->getContent());
+        // A wrong value comes back with its message beside the field and what was typed.
+        $this->from('/admin/settings')->followingRedirects()->patch('/admin/settings', ['work_end' => '06:00', 'work_start' => '07:30'])
+            ->assertSee('id="work_end_error"', false)->assertSee('value="06:00"', false);
+    }
+
+    public function test_saving_other_settings_is_not_logged_as_a_change_of_rules(): void
+    {
+        $rules = ['work_start' => '07:30', 'work_end' => '16:30', 'break_start' => '12:00', 'break_minutes' => '60', 'ot_rate' => '1.5', 'holiday_rate' => '2', 'holiday_ot_rate' => '3'];
+        $this->actingAs($this->admin())->patch('/admin/settings', ['company_name' => 'ตัวอย่าง'] + $rules);
+        $this->assertSame(0, \App\Models\AuditLog::where('module', 'work_rules')->count());
+        $this->patch('/admin/settings', ['ot_rate' => '2'] + $rules);
+        $this->assertSame(1, \App\Models\AuditLog::where('module', 'work_rules')->count());
+    }
+
     /** One worked day in a period that an admin confirms on 16 December. */
     private function confirmed(Employee $worker): PayrollPeriod
     {
         $this->clock($worker, '2026-12-02', '07:30', '16:30');
         $period = $this->period();
         $this->travelTo('2026-12-16 09:00');
-        $this->actingAs($this->admin())->post("/admin/payroll/{$period->id}/confirm")->assertSessionHasNoErrors();
+        $this->confirmReviewed($period)->assertSessionHasNoErrors();
         $this->assertSame('confirmed', $period->fresh()->status);
 
         return $period;
@@ -308,7 +427,7 @@ class PayrollTest extends TestCase
     {
         $worker = $this->worker();
         $period = $this->confirmed($worker);
-        $form = ['employee_id' => $worker->id, 'amount' => 62.5, 'reason' => 'ลืมนับ 1 ชั่วโมง', 'request_key' => 'a1b2c3d4-0000-4000-8000-000000000001'];
+        $form = ['employee_id' => $worker->id, 'direction' => 'add', 'target_start' => '2026-12-16', 'amount' => 62.5, 'reason' => 'ลืมนับ 1 ชั่วโมง', 'request_key' => 'a1b2c3d4-0000-4000-8000-000000000001'];
         $this->post("/admin/payroll/{$period->id}/adjustments", $form)->assertSessionHasNoErrors();
         $this->post("/admin/payroll/{$period->id}/adjustments", $form)->assertSessionHasNoErrors();
         $next = PayrollPeriod::whereDate('start_date', '2026-12-16')->sole();
@@ -320,15 +439,15 @@ class PayrollTest extends TestCase
 
         // With that one confirmed too, the next correction moves on to January.
         $this->travelTo('2026-12-31 18:00');
-        $this->actingAs($this->admin())->post("/admin/payroll/{$next->id}/confirm")->assertSessionHasNoErrors();
-        $this->post("/admin/payroll/{$period->id}/adjustments", ['amount' => -20, 'request_key' => 'a1b2c3d4-0000-4000-8000-000000000002'] + $form)->assertSessionHasNoErrors();
+        $this->confirmReviewed($next)->assertSessionHasNoErrors();
+        $this->post("/admin/payroll/{$period->id}/adjustments", ['direction' => 'subtract', 'amount' => 20, 'target_start' => '2027-01-01', 'request_key' => 'a1b2c3d4-0000-4000-8000-000000000002'] + $form)->assertSessionHasNoErrors();
         $this->assertEquals(-20, $this->line(PayrollPeriod::whereDate('start_date', '2027-01-01')->sole(), $worker)->net_amount);
     }
 
     public function test_a_correction_needs_a_confirmed_period_an_amount_and_a_reason(): void
     {
         $worker = $this->worker();
-        $form = ['employee_id' => $worker->id, 'amount' => 50, 'reason' => 'ทดสอบ', 'request_key' => 'a1b2c3d4-0000-4000-8000-000000000003'];
+        $form = ['employee_id' => $worker->id, 'direction' => 'add', 'target_start' => '2026-12-16', 'amount' => 50, 'reason' => 'ทดสอบ', 'request_key' => 'a1b2c3d4-0000-4000-8000-000000000003'];
         $draft = $this->period();
         $this->actingAs($this->admin())->post("/admin/payroll/{$draft->id}/adjustments", $form)->assertSessionHasErrors();
         $draft->update(['status' => 'confirmed']);
@@ -385,7 +504,7 @@ class PayrollTest extends TestCase
         $worker = $this->worker();
         $period = $this->confirmed($worker);
         $worker->update(['is_active' => false]);
-        $this->post("/admin/payroll/{$period->id}/adjustments", ['employee_id' => $worker->id, 'amount' => 80, 'reason' => 'ทดสอบ', 'request_key' => 'a1b2c3d4-0000-4000-8000-000000000009']);
+        $this->post("/admin/payroll/{$period->id}/adjustments", ['employee_id' => $worker->id, 'direction' => 'add', 'target_start' => '2026-12-16', 'amount' => 80, 'reason' => 'ทดสอบ', 'request_key' => 'a1b2c3d4-0000-4000-8000-000000000009']);
         $this->assertEquals(80, $this->line(PayrollPeriod::whereDate('start_date', '2026-12-16')->sole(), $worker)?->net_amount);
     }
 

@@ -2,7 +2,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\PayrollPeriod;
+use App\Models\{Employee,PayrollPeriod};
 use App\Support\Payroll;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -20,12 +20,20 @@ class PayrollController extends Controller
     public function show(PayrollPeriod $period)
     {
         Payroll::refresh($period);
-        return view('admin.payroll.show', ['period'=>$period->refresh()->load('items.employee','adjustments.employee','adjustments.source')]);
+        $period->refresh()->load('items.employee','adjustments.employee','adjustments.source');
+        $draft = $period->status === 'draft';
+        return view('admin.payroll.show', [
+            'period'=>$period,
+            'pending'=>$draft ? Payroll::pending($period) : null,
+            'target'=>$draft ? null : Payroll::nextOpen($period),
+            'employees'=>$draft ? collect() : Employee::activeOr($period->items->pluck('employee_id'))->orderBy('sort_order')->get(),
+        ]);
     }
 
-    public function confirm(PayrollPeriod $period)
+    public function confirm(Request $request, PayrollPeriod $period)
     {
-        return back()->with('success', Payroll::advance($period,'confirmed') ? 'ยืนยันงวดแล้ว ตัวเลขถูกล็อก' : 'งวดนี้ยืนยันไปแล้ว');
+        $reviewed = $request->boolean('reviewed') ? $request->string('pending_key')->toString() : null;
+        return back()->with('success', Payroll::advance($period,'confirmed',$reviewed) ? 'ยืนยันงวดแล้ว ตัวเลขถูกล็อก' : 'งวดนี้ยืนยันไปแล้ว');
     }
 
     public function markPaid(PayrollPeriod $period)
@@ -37,10 +45,14 @@ class PayrollController extends Controller
     {
         $data = $request->validate([
             'employee_id'=>'required|exists:employees,id',
-            'amount'=>'required|numeric|decimal:0,2|between:-100000,100000|not_in:0',
+            'direction'=>'required|in:add,subtract',
+            'amount'=>'required|numeric|decimal:0,2|between:0.01,100000',
             'reason'=>'required|string|max:255',
             'request_key'=>'required|uuid',
-        ]);
+            'target_start'=>'required|date_format:Y-m-d',
+        ], ['employee_id.*'=>'เลือกพนักงาน','direction.*'=>'เลือกจ่ายเพิ่มหรือลดยอด','amount.*'=>'กรอกจำนวนเงินมากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง','reason.required'=>'กรอกเหตุผล','reason.max'=>'เหตุผลยาวเกิน 255 ตัวอักษร']);
+        if ($data['direction'] === 'subtract') $data['amount'] = -$data['amount'];
+        unset($data['direction']);
         $target = PayrollPeriod::find(Payroll::adjust($period, $data)->payroll_period_id);
         return back()->with('success','บันทึกรายการปรับยอดใน '.$target->name.' แล้ว');
     }

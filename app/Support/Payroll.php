@@ -3,7 +3,7 @@
 namespace App\Support;
 
 use App\Models\{AdvancePayment, AttendanceRecord, CompanyHoliday, DailyWorkSummary, Employee, PayrollAdjustment, PayrollItem, PayrollPeriod, StaffWarning, WorkSegment};
-use Illuminate\Support\{Carbon, Collection};
+use Illuminate\Support\{Arr, Carbon, Collection};
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -101,9 +101,9 @@ class Payroll
     }
 
     /** draft -> confirmed -> paid. Returns false when the period had already got there, so pressing twice does nothing. */
-    public static function advance(PayrollPeriod $period, string $to): bool
+    public static function advance(PayrollPeriod $period, string $to, ?string $reviewed = null): bool
     {
-        return DB::transaction(function () use ($period, $to) {
+        return DB::transaction(function () use ($period, $to, $reviewed) {
             $period = PayrollPeriod::lockForUpdate()->findOrFail($period->id);
             if ($period->status === $to || $period->status === 'paid') {
                 return false;
@@ -115,11 +115,12 @@ class Payroll
                 if ($period->end_date->isFuture()) {
                     self::refuse('period', 'งวดนี้ยังไม่ถึงวันสุดท้าย จึงยังยืนยันไม่ได้');
                 }
-                $open = collect(self::days($period->start_date->toDateString(), $period->end_date->toDateString()))
-                    ->map(fn ($days) => implode(', ', array_keys(array_filter($days, fn ($d) => $d['open']))))->filter();
-                if ($open->isNotEmpty()) {
-                    $names = Employee::whereIn('id', $open->keys())->pluck('name', 'id');
-                    self::refuse('period', 'ยังไม่ได้ลงเวลาออก: '.$open->map(fn ($dates, $id) => "{$names[$id]} ($dates)")->implode(' · '));
+                $pending = self::pending($period);
+                if ($pending['open']) {
+                    self::refuse('period', 'ยังไม่ได้ลงเวลาออก: '.implode(' · ', array_map(fn ($o) => "{$o['name']} ({$o['date']})", $pending['open'])));
+                }
+                if ($pending['key'] && $pending['key'] !== $reviewed) {
+                    self::refuse('reviewed', $reviewed ? 'รายการค้างเปลี่ยนไปหลังเปิดหน้านี้ กรุณาตรวจใหม่แล้วติ๊กอีกครั้ง' : 'มีรายการค้าง กรุณาตรวจแล้วติ๊ก "ตรวจแล้ว ยืนยันต่อ" ก่อนยืนยันงวด');
                 }
                 self::calculate($period);
             }
@@ -129,6 +130,55 @@ class Payroll
 
             return true;
         });
+    }
+
+    /**
+     * What is left to look at before a draft is confirmed. 'open' stops it. The rest needs a tick,
+     * and 'key' names exactly this list, so a tick given for an older list does not count.
+     */
+    public static function pending(PayrollPeriod $period): array
+    {
+        [$from, $to] = [$period->start_date->toDateString(), $period->end_date->toDateString()];
+        $names = Employee::pluck('name', 'id');
+        $list = ['open' => [], 'overtime' => [], 'advances' => [], 'last_day' => $period->end_date->isToday()];
+        foreach (self::days($from, $to) as $id => $days) {
+            ksort($days);
+            foreach ($days as $date => $day) {
+                $row = ['name' => $names[$id] ?? '-', 'day' => $date, 'date' => Carbon::parse($date)->format('d/m/Y'), 'minutes' => $day['waiting']];
+                if ($day['open']) {
+                    $list['open'][] = $row;
+                }
+                if ($day['waiting']) {
+                    $list['overtime'][] = $row;
+                }
+            }
+        }
+        foreach (AdvancePayment::where('status', 'pending')->whereDate('request_date', '>=', $from)->whereDate('request_date', '<=', $to)->orderBy('request_date')->orderBy('id')->get() as $a) {
+            $list['advances'][] = ['id' => $a->id, 'name' => $names[$a->employee_id] ?? '-', 'date' => $a->request_date->format('d/m/Y'), 'amount' => $a->amount];
+        }
+        $waiting = [$list['overtime'], $list['advances'], $list['last_day']];
+
+        return $list + ['key' => array_filter($waiting) ? sha1(json_encode($waiting)) : null];
+    }
+
+    /** The period that a correction made now would be paid with. Only looks; adjust() creates it when needed. */
+    public static function nextOpen(PayrollPeriod $source): PayrollPeriod
+    {
+        $period = $source;
+        do {
+            $day = $period->end_date->copy()->addDay();
+            $period = PayrollPeriod::whereDate('start_date', '<=', $day)->whereDate('end_date', '>=', $day)->first() ?? new PayrollPeriod(self::half($day));
+        } while ($period->status !== 'draft');
+
+        return $period;
+    }
+
+    /** The half month that holds a day. */
+    private static function half(Carbon $day): array
+    {
+        [$from, $to] = $day->day <= 15 ? [1, 15] : [16, $day->daysInMonth];
+
+        return ['name' => "รอบจ่าย $from-$to ".$day->format('m/Y'), 'start_date' => $day->copy()->day($from)->toDateString(), 'end_date' => $day->copy()->day($to)->toDateString(), 'status' => 'draft'];
     }
 
     /** Stops a change dated inside a period whose figures are locked. With $to null, every later day counts too. Call it in a transaction, before other locks. */
@@ -157,13 +207,12 @@ class Payroll
             if ($done = PayrollAdjustment::where('request_key', $data['request_key'])->first()) {
                 return $done;
             }
-            $target = $source;
-            while ($target->status !== 'draft') {
-                $day = $target->end_date->copy()->addDay();
-                self::ensurePeriods($day);
-                $target = PayrollPeriod::whereDate('start_date', '<=', $day)->whereDate('end_date', '>=', $day)->lockForUpdate()->firstOrFail();
+            $target = self::nextOpen($source);
+            $target->exists ? $target = PayrollPeriod::lockForUpdate()->findOrFail($target->id) : $target->save();
+            if ($target->status !== 'draft' || $target->start_date->toDateString() !== $data['target_start']) {
+                self::refuse('target_start', 'งวดที่จะรวมยอดเปลี่ยนไปแล้ว กรุณาดูชื่องวดใหม่แล้วบันทึกอีกครั้ง');
             }
-            $adjustment = PayrollAdjustment::create($data + ['payroll_period_id' => $target->id, 'source_period_id' => $source->id, 'created_by' => auth()->id()]);
+            $adjustment = PayrollAdjustment::create(Arr::except($data, 'target_start') + ['payroll_period_id' => $target->id, 'source_period_id' => $source->id, 'created_by' => auth()->id()]);
             AuditTrail::log('create', 'payroll_adjustments', $adjustment, [], $adjustment->toArray(), 'ปรับยอดค่าแรง');
 
             return $adjustment;
@@ -173,10 +222,10 @@ class Payroll
     /** Makes sure that both halves of a month exist. */
     public static function ensurePeriods(Carbon $month): void
     {
-        $first = $month->copy()->startOfMonth();
-        foreach ([[1, 15], [16, $first->daysInMonth]] as [$from, $to]) {
-            if (! PayrollPeriod::whereDate('start_date', $first->copy()->day($from))->exists()) {
-                PayrollPeriod::create(['name' => "รอบจ่าย $from-$to ".$first->format('m/Y'), 'start_date' => $first->copy()->day($from)->toDateString(), 'end_date' => $first->copy()->day($to)->toDateString(), 'status' => 'draft']);
+        foreach ([1, 16] as $day) {
+            $half = self::half($month->copy()->day($day));
+            if (! PayrollPeriod::whereDate('start_date', $half['start_date'])->exists()) {
+                PayrollPeriod::create($half);
             }
         }
     }
