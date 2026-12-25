@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\{CompanyHoliday,AdvancePayment,PayrollPeriod,WorkOrder};
 use Illuminate\Http\Request;
+use App\Support\Payroll;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class StaffCalendarController extends Controller
 {
@@ -29,7 +31,10 @@ class StaffCalendarController extends Controller
             'holiday_date'=>'required|date','title_th'=>'required|string|max:255','title_en'=>'nullable|string|max:255','type'=>'required|in:public_holiday,company_holiday,payroll,work_event','note'=>'nullable|string|max:1000'
         ]);
         $data['is_active'] = true;
-        CompanyHoliday::create($data);
+        DB::transaction(function () use ($data) {
+            if (in_array($data['type'], ['public_holiday','company_holiday'])) Payroll::assertOpen($data['holiday_date'], $data['holiday_date'], 'holiday_date');
+            CompanyHoliday::create($data);
+        });
         return back()->with('success','เพิ่มวันหยุด/กิจกรรมในปฏิทินแล้ว');
     }
 }

@@ -3,8 +3,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\{AdvancePayment,Employee,AdminNotification};
-use App\Support\AuditTrail;
+use App\Support\{AuditTrail,Payroll};
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AdvancePaymentController extends Controller
 {
@@ -39,6 +40,7 @@ class AdvancePaymentController extends Controller
             ->whereBetween('request_date', $this->periodRange($data['request_date']))
             ->whereIn('status',['approved','paid','pending'])->sum('amount');
         $special = ($existing + $amount) > 1000 || $amount > 1000;
+        Payroll::assertOpen($data['request_date'], $data['request_date'], 'request_date');
         $advance = AdvancePayment::create([
             'employee_id'=>$data['employee_id'], 'requested_by'=>auth()->id(), 'amount'=>$amount,
             'request_date'=>$data['request_date'], 'reason'=>$data['reason'] ?? null, 'note'=>$data['note'] ?? null,
@@ -59,7 +61,11 @@ class AdvancePaymentController extends Controller
     public function approve(AdvancePayment $advance)
     {
         $old=$advance->toArray();
-        $advance->update(['status'=>'approved','approved_by'=>auth()->id(),'approved_at'=>now()]);
+        // An advance approved into a locked period would never be taken off the pay.
+        DB::transaction(function () use ($advance) {
+            Payroll::assertOpen($advance->request_date->toDateString(), $advance->request_date->toDateString(), 'request_date');
+            $advance->update(['status'=>'approved','approved_by'=>auth()->id(),'approved_at'=>now()]);
+        });
         AuditTrail::log('approve','advance_payments',$advance,$old,$advance->toArray(),'อนุมัติเงินเบิก');
         AdminNotification::create(['type'=>'advance_approved','title'=>'อนุมัติเงินเบิกแล้ว','message'=>($advance->employee?->name ?: 'พนักงาน').' ได้รับอนุมัติ '.number_format($advance->amount).' บาท','url'=>route('admin.advances.index')]);
         return back()->with('success','อนุมัติเงินเบิกแล้ว');
@@ -68,7 +74,10 @@ class AdvancePaymentController extends Controller
     public function reject(Request $request, AdvancePayment $advance)
     {
         $old=$advance->toArray();
-        $advance->update(['status'=>'rejected','approved_by'=>auth()->id(),'approved_at'=>now(),'note'=>trim(($advance->note ? $advance->note."\n" : '').($request->input('note','ไม่อนุมัติ')))]);
+        DB::transaction(function () use ($advance,$request) {
+            if ($advance->status !== 'pending') Payroll::assertOpen($advance->request_date->toDateString(), $advance->request_date->toDateString(), 'request_date');
+            $advance->update(['status'=>'rejected','approved_by'=>auth()->id(),'approved_at'=>now(),'note'=>trim(($advance->note ? $advance->note."\n" : '').($request->input('note','ไม่อนุมัติ')))]);
+        });
         AuditTrail::log('reject','advance_payments',$advance,$old,$advance->toArray(),'ไม่อนุมัติเงินเบิก');
         return back()->with('success','ไม่อนุมัติเงินเบิกแล้ว');
     }

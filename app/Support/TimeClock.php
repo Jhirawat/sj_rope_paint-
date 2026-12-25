@@ -14,8 +14,9 @@ class TimeClock
     public static function start(Employee $employee, Carbon $at, array $details = []): AttendanceRecord
     {
         return DB::transaction(function () use ($employee, $at, $details) {
-            Employee::lockForUpdate()->find($employee->id);
             $date = $at->toDateString();
+            Payroll::assertOpen($date, $date);
+            Employee::lockForUpdate()->find($employee->id);
             $record = AttendanceRecord::where('employee_id', $employee->id)->whereDate('work_date', $date)->first();
             $segments = WorkSegment::where('employee_id', $employee->id)->whereDate('work_date', $date)->get();
             if ($at->isFuture()) {
@@ -48,6 +49,7 @@ class TimeClock
     public static function stop(AttendanceRecord $record, Carbon $at, array $details = []): void
     {
         DB::transaction(function () use ($record, $at, $details) {
+            Payroll::assertOpen($record->work_date->toDateString(), $record->work_date->toDateString());
             $record = AttendanceRecord::lockForUpdate()->findOrFail($record->id);
             if ($record->check_out_at) {
                 throw ValidationException::withMessages(['work_date' => 'รายการนี้ออกงานแล้ว']);

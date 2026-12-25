@@ -22,6 +22,7 @@ class Employee extends Model
     public function setWage(float $amount, string $from): void
     {
         if ((float) $this->wageOn($from) === $amount) return;
+        \App\Support\Payroll::assertOpen($from, null, 'wage_from');
         ($this->wages()->whereDate('effective_from', $from)->first() ?? $this->wages()->make(['effective_from' => $from]))->fill(['amount' => $amount, 'created_by' => auth()->id()])->save();
         $this->unsetRelation('wages')->update(['daily_wage' => $amount]);
     }

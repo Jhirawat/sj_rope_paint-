@@ -84,6 +84,7 @@ class AttendanceController extends Controller
         $path = $request->file('weather_stop_photo')?->store('attendance/weather',PrivatePhotos::DISK);
         $date = Carbon::parse($data['work_date'])->toDateString();
         DB::transaction(function () use ($data, $date, $path) {
+            Payroll::assertOpen($date, $date);
             Employee::lockForUpdate()->find($data['employee_id']);
             // A day kept the old way keeps its work_unit; hours of other days come from the clock.
             $summary = DailyWorkSummary::where('employee_id',$data['employee_id'])->whereDate('work_date',$date)->first() ?? new DailyWorkSummary(['employee_id'=>$data['employee_id'],'work_date'=>$date]);

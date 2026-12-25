@@ -2,9 +2,10 @@
 
 namespace App\Support;
 
-use App\Models\{AdvancePayment, AttendanceRecord, CompanyHoliday, DailyWorkSummary, Employee, PayrollItem, PayrollPeriod, StaffWarning, WorkSegment};
-use Illuminate\Support\Collection;
+use App\Models\{AdvancePayment, AttendanceRecord, CompanyHoliday, DailyWorkSummary, Employee, PayrollAdjustment, PayrollItem, PayrollPeriod, StaffWarning, WorkSegment};
+use Illuminate\Support\{Carbon, Collection};
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /** The only place that turns clock times into hours and money. Every page and the CSV read from here. */
 class Payroll
@@ -99,6 +100,87 @@ class Payroll
         });
     }
 
+    /** draft -> confirmed -> paid. Returns false when the period had already got there, so pressing twice does nothing. */
+    public static function advance(PayrollPeriod $period, string $to): bool
+    {
+        return DB::transaction(function () use ($period, $to) {
+            $period = PayrollPeriod::lockForUpdate()->findOrFail($period->id);
+            if ($period->status === $to || $period->status === 'paid') {
+                return false;
+            }
+            if ($to === 'paid' && $period->status !== 'confirmed') {
+                self::refuse('period', 'ต้องยืนยันงวดก่อนจึงจะบันทึกว่าจ่ายแล้วได้');
+            }
+            if ($to === 'confirmed') {
+                if ($period->end_date->isFuture()) {
+                    self::refuse('period', 'งวดนี้ยังไม่ถึงวันสุดท้าย จึงยังยืนยันไม่ได้');
+                }
+                $open = collect(self::days($period->start_date->toDateString(), $period->end_date->toDateString()))
+                    ->map(fn ($days) => implode(', ', array_keys(array_filter($days, fn ($d) => $d['open']))))->filter();
+                if ($open->isNotEmpty()) {
+                    $names = Employee::whereIn('id', $open->keys())->pluck('name', 'id');
+                    self::refuse('period', 'ยังไม่ได้ลงเวลาออก: '.$open->map(fn ($dates, $id) => "{$names[$id]} ($dates)")->implode(' · '));
+                }
+                self::calculate($period);
+            }
+            $old = $period->only('status', 'paid_at');
+            $period->update(['status' => $to] + ($to === 'paid' ? ['paid_at' => now()] : []));
+            AuditTrail::log($to, 'payroll', $period, $old, $period->only('status', 'paid_at') + ['net_total' => $period->items()->sum('net_amount')], $to === 'paid' ? 'บันทึกจ่ายค่าแรง' : 'ยืนยันงวด');
+
+            return true;
+        });
+    }
+
+    /** Stops a change dated inside a period whose figures are locked. With $to null, every later day counts too. Call it in a transaction, before other locks. */
+    public static function assertOpen(string $from, ?string $to, string $field = 'work_date'): void
+    {
+        $locked = PayrollPeriod::whereDate('end_date', '>=', $from)->when($to, fn ($q) => $q->whereDate('start_date', '<=', $to))
+            ->lockForUpdate()->get()->where('status', '!=', 'draft')->sortBy('end_date')->last();
+        if ($locked) {
+            self::refuse($field, "งวด {$locked->start_date->format('d/m/Y')}–{$locked->end_date->format('d/m/Y')} ยืนยันแล้ว แก้ย้อนหลังไม่ได้ ให้ใช้รายการปรับยอดในงวดถัดไป");
+        }
+    }
+
+    private static function refuse(string $field, string $message): never
+    {
+        throw ValidationException::withMessages([$field => $message]);
+    }
+
+    /** Corrects a locked period in the next open one. The same request key is saved only once. */
+    public static function adjust(PayrollPeriod $source, array $data): PayrollAdjustment
+    {
+        return DB::transaction(function () use ($source, $data) {
+            $source = PayrollPeriod::lockForUpdate()->findOrFail($source->id);
+            if ($source->status === 'draft') {
+                self::refuse('period', 'งวดนี้ยังเป็นร่าง แก้เวลาทำงานได้เลย ไม่ต้องใช้รายการปรับยอด');
+            }
+            if ($done = PayrollAdjustment::where('request_key', $data['request_key'])->first()) {
+                return $done;
+            }
+            $target = $source;
+            while ($target->status !== 'draft') {
+                $day = $target->end_date->copy()->addDay();
+                self::ensurePeriods($day);
+                $target = PayrollPeriod::whereDate('start_date', '<=', $day)->whereDate('end_date', '>=', $day)->lockForUpdate()->firstOrFail();
+            }
+            $adjustment = PayrollAdjustment::create($data + ['payroll_period_id' => $target->id, 'source_period_id' => $source->id, 'created_by' => auth()->id()]);
+            AuditTrail::log('create', 'payroll_adjustments', $adjustment, [], $adjustment->toArray(), 'ปรับยอดค่าแรง');
+
+            return $adjustment;
+        });
+    }
+
+    /** Makes sure that both halves of a month exist. */
+    public static function ensurePeriods(Carbon $month): void
+    {
+        $first = $month->copy()->startOfMonth();
+        foreach ([[1, 15], [16, $first->daysInMonth]] as [$from, $to]) {
+            if (! PayrollPeriod::whereDate('start_date', $first->copy()->day($from))->exists()) {
+                PayrollPeriod::create(['name' => "รอบจ่าย $from-$to ".$first->format('m/Y'), 'start_date' => $first->copy()->day($from)->toDateString(), 'end_date' => $first->copy()->day($to)->toDateString(), 'status' => 'draft']);
+            }
+        }
+    }
+
     private static function calculate(PayrollPeriod $period): void
     {
         [$from, $to] = [$period->start_date->toDateString(), $period->end_date->toDateString()];
@@ -107,13 +189,15 @@ class Payroll
         $late = $within(AttendanceRecord::class, 'work_date')->where('is_late', true)->get()->countBy('employee_id');
         $warnings = $within(StaffWarning::class, 'warning_date')->get()->countBy('employee_id');
         $advances = $within(AdvancePayment::class, 'request_date')->whereIn('status', ['approved', 'paid'])->get()->groupBy('employee_id')->map->sum('amount');
+        $adjustments = PayrollAdjustment::where('payroll_period_id', $period->id)->get()->groupBy('employee_id')->map->sum('amount');
         foreach (Employee::with('wages')->where('is_active', true)->get() as $employee) {
             $t = self::totals($employee, $days[$employee->id] ?? []);
             $advance = (float) ($advances[$employee->id] ?? 0);
+            $adjustment = (float) ($adjustments[$employee->id] ?? 0);
             PayrollItem::updateOrCreate(['payroll_period_id' => $period->id, 'employee_id' => $employee->id], [
                 'daily_wage' => $employee->wageOn($to), 'work_units' => round($t['total'] / self::DAY, 2),
                 'regular_minutes' => $t['regular'], 'overtime_minutes' => $t['overtime'], 'holiday_minutes' => $t['holiday'], 'holiday_overtime_minutes' => $t['holiday_overtime'],
-                'gross_amount' => $t['gross'], 'bonus_amount' => 0, 'deduction_amount' => 0, 'advance_amount' => $advance, 'net_amount' => round($t['gross'] - $advance, 2),
+                'gross_amount' => $t['gross'], 'bonus_amount' => 0, 'deduction_amount' => 0, 'adjustment_amount' => $adjustment, 'advance_amount' => $advance, 'net_amount' => round($t['gross'] + $adjustment - $advance, 2),
                 'late_count' => $late[$employee->id] ?? 0, 'warning_count' => $warnings[$employee->id] ?? 0,
             ]);
         }

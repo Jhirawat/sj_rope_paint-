@@ -65,6 +65,7 @@ class StaffPortalController extends Controller
         $period=$this->currentPeriod();
         $used=AdvancePayment::where('employee_id',$employee->id)->whereBetween('request_date',[$period['start'],$period['end']])->whereIn('status',['pending','approved','paid'])->sum('amount');
         $special = ($used + $amount) > 1000 || $amount > 1000;
+        Payroll::assertOpen(today()->toDateString(), today()->toDateString(), 'request_date');
         $adv=AdvancePayment::create(['employee_id'=>$employee->id,'requested_by'=>auth()->id(),'amount'=>$amount,'request_date'=>today(),'reason'=>$data['reason'] ?? 'พนักงานขอเบิกผ่านมือถือ','status'=>'pending','is_special_request'=>$special,'special_request_note'=>$special?'เกินวงเงิน 1,000 บาท/รอบ ต้องให้เจ้าของอนุมัติพิเศษ':null]);
         AdminNotification::create(['type'=>$special?'advance_special_requested':'advance_requested','title'=>$special?'มีคำขอเบิกเกิน 1,000 บาท':'มีคำขอเบิกเงินใหม่','message'=>$employee->name.' ขอเบิก '.number_format($adv->amount).' บาท'.($special?' (พิเศษ)':''),'url'=>route('admin.advances.index')]);
         return back()->with('success',$special?'ส่งคำขอเบิกพิเศษแล้ว รอเจ้าของอนุมัติ':'ส่งคำขอเบิกเงินแล้ว รอ Admin/เจ้าของอนุมัติ');

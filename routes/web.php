@@ -85,6 +85,7 @@ Route::middleware(['auth','role:admin,super_admin'])->prefix('admin')->name('adm
  Route::get('payroll/{period}',[PayrollController::class,'show'])->name('payroll.show');
  Route::post('payroll/{period}/confirm',[PayrollController::class,'confirm'])->name('payroll.confirm');
  Route::post('payroll/{period}/paid',[PayrollController::class,'markPaid'])->name('payroll.paid');
+ Route::post('payroll/{period}/adjustments',[PayrollController::class,'adjust'])->name('payroll.adjust');
  Route::get('payroll/{period}/export',[PayrollController::class,'exportCsv'])->name('payroll.export');
  Route::get('staff-calendar',[StaffCalendarController::class,'index'])->name('calendar.index');
  Route::post('staff-calendar/holidays',[StaffCalendarController::class,'storeHoliday'])->name('calendar.holidays.store');
