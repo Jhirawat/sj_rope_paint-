@@ -3,7 +3,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\{Employee,PayRate,User};
-use App\Support\AuditTrail;
+use App\Support\{AuditTrail,PrivatePhotos};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -91,7 +91,7 @@ class StaffController extends Controller
     {
         $data=$request->validate(['name'=>'required|string|max:255','nickname'=>'nullable|string|max:100','employee_type'=>'required|in:head_technician,daily_technician,helper,accounting_admin,owner','position_note'=>'nullable|string|max:255','phone'=>'nullable|string|max:30','profile_photo'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:5120','default_pay_rate_id'=>'nullable|exists:pay_rates,id','daily_wage'=>'required|numeric|min:1|max:10000','is_active'=>'nullable|boolean','employment_status'=>'nullable|in:active,suspended,resigned','sort_order'=>'nullable|integer|min:0']);
         $data['is_active']=$request->boolean('is_active', true); $data['employment_status']=$data['employment_status'] ?? 'active';
-        if ($request->hasFile('profile_photo')) $data['profile_photo']=$request->file('profile_photo')->store('employees','public');
+        if ($request->hasFile('profile_photo')) $data['profile_photo']=$request->file('profile_photo')->store('employees',PrivatePhotos::DISK);
         return $data;
     }
     private function validateLogin(Request $request, ?Employee $employee=null): array

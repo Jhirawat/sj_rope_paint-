@@ -28,7 +28,10 @@
 php artisan optimize:clear
 php artisan migrate --force
 php artisan storage:link
+php artisan photos:make-private
 ```
+
+`photos:make-private` ย้ายรูปพนักงานและรูปลูกค้าที่อัปโหลดไว้ก่อนเวอร์ชันนี้ไปที่เก็บส่วนตัว รันซ้ำได้ · ที่เก็บถาวรของเซิร์ฟเวอร์ต้องรวม `storage/app/private` ด้วย
 
 ห้ามรัน `db:seed` บนเว็บจริง
 

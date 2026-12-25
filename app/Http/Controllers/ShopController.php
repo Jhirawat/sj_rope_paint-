@@ -70,7 +70,7 @@ class ShopController extends Controller
             $fingerprint=$file->getClientOriginalName().'-'.$file->getSize();
             if(isset($seenImages[$fingerprint])){ continue; }
             $seenImages[$fingerprint]=true;
-            QuotationImage::create(['quotation_id'=>$q->id,'image_path'=>$file->store('quotations','public'),'original_name'=>$file->getClientOriginalName()]);
+            QuotationImage::create(['quotation_id'=>$q->id,'image_path'=>$file->store('quotations',\App\Support\PrivatePhotos::DISK),'original_name'=>$file->getClientOriginalName()]);
         }
         return redirect()->route('quote.track.form')->with('success', (app()->getLocale()==='en' ? 'Request submitted. Tracking code: ' : 'ส่งคำขอแล้ว รหัสติดตาม: ').$q->quotation_no);
     }

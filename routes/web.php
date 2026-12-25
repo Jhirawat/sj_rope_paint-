@@ -1,6 +1,7 @@
 <?php
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\ShopController;
+use App\Http\Controllers\{PhotoController,ShopController};
+use App\Support\PrivatePhotos;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Admin\{DashboardController,ServiceController,ProjectController,QuotationController,ArticleController,TestimonialController,SettingController,UserController,BackupController,WorkOrderController,StaffController,AttendanceController,AdvancePaymentController,PayrollController,StaffCalendarController,NotificationController,TeamController,OwnerReportController,AuditLogController};
 use App\Http\Controllers\Staff\{PinController,StaffPortalController};
@@ -23,6 +24,9 @@ Route::get('/login',[AuthController::class,'loginForm'])->name('login');
 Route::post('/login',[AuthController::class,'login'])->name('login.post');
 Route::post('/logout',[AuthController::class,'logout'])->name('logout');
 
+
+Route::get('/photos/{path}',[PhotoController::class,'show'])->middleware(['auth','role:staff,admin,super_admin'])
+ ->where('path','('.implode('|',PrivatePhotos::FOLDERS).')/[A-Za-z0-9_/-]+\.[A-Za-z0-9]+')->name('photos.show');
 
 Route::middleware(['auth','role:staff,admin,super_admin'])->prefix('staff')->name('staff.')->group(function(){
  Route::get('/',[StaffPortalController::class,'dashboard'])->name('dashboard');

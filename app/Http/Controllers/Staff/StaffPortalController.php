@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Models\{Employee,AttendanceRecord,AdvancePayment,PayrollPeriod,PayrollItem,WorkOrder,AdminNotification,DailyWorkSummary};
+use App\Support\PrivatePhotos;
 use Illuminate\Http\Request;
 
 class StaffPortalController extends Controller
@@ -32,7 +33,7 @@ class StaffPortalController extends Controller
         $data = $request->validate(['photo'=>'required|image|mimes:jpg,jpeg,png,webp|max:5120','latitude'=>'nullable|numeric','longitude'=>'nullable|numeric','note'=>'nullable|string|max:500']);
         $today = today()->toDateString();
         if (AttendanceRecord::where('employee_id',$employee->id)->where('work_date',$today)->whereNull('check_out_at')->exists()) return back()->withErrors('วันนี้เข้างานแล้ว หากต้องการแก้ไขให้แจ้งหัวหน้าช่างหรือ Admin');
-        $path = $request->file('photo')?->store('staff/checkins','public');
+        $path = $request->file('photo')?->store('staff/checkins',PrivatePhotos::DISK);
         $checkInAt = now(); $lateLimit = now()->setTime(7,30,0); $isLate = $checkInAt->greaterThan($lateLimit); $lateMinutes = $isLate ? $lateLimit->diffInMinutes($checkInAt) : 0;
         AttendanceRecord::updateOrCreate(['employee_id'=>$employee->id,'work_date'=>$today], ['check_in_at'=>$checkInAt,'check_in_photo'=>$path,'check_in_latitude'=>$data['latitude'] ?? null,'check_in_longitude'=>$data['longitude'] ?? null,'is_late'=>$isLate,'late_minutes'=>$lateMinutes,'status'=>'checked_in','note'=>$data['note'] ?? null]);
         if ($isLate) AdminNotification::create(['type'=>'staff_late','title'=>'พนักงานเข้างานสาย','message'=>$employee->name.' เข้างานสาย '.$lateMinutes.' นาที','url'=>route('admin.attendance.index',['date'=>$today])]);
@@ -45,7 +46,7 @@ class StaffPortalController extends Controller
         $attendance = AttendanceRecord::where('employee_id',$employee->id)->where('work_date',today()->toDateString())->first();
         if (!$attendance || !$attendance->check_in_at) return back()->withErrors('ยังไม่ได้เข้างานวันนี้');
         if ($attendance->check_out_at) return back()->withErrors('วันนี้ออกงานแล้ว');
-        $path = $request->file('photo')?->store('staff/checkouts','public');
+        $path = $request->file('photo')?->store('staff/checkouts',PrivatePhotos::DISK);
         $attendance->update(['check_out_at'=>now(),'check_out_photo'=>$path,'check_out_latitude'=>$data['latitude'] ?? null,'check_out_longitude'=>$data['longitude'] ?? null,'status'=>'checked_out','note'=>trim(($attendance->note ? $attendance->note."\n" : '').($data['note'] ?? ''))]);
         return back()->with('success','บันทึกออกงานเรียบร้อย');
     }

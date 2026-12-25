@@ -24,6 +24,10 @@ Artisan::command('admin:create {email} {--name=ผู้ดูแลระบบ
     $this->info('สร้างแอดมินสูงสุดแล้ว');
 })->purpose('Create a super admin with a password typed by the owner');
 
+Artisan::command('photos:make-private', function () {
+    $this->info('ย้ายรูปไปที่เก็บส่วนตัวแล้ว '.\App\Support\PrivatePhotos::moveFromPublic().' ไฟล์');
+})->purpose('Move worker and customer photos saved by earlier versions out of the public folder');
+
 Artisan::command('orders:expire', function () {
     $count = \App\Models\Order::where('status', 'pending_payment')
         ->where('payment_status', 'pending')

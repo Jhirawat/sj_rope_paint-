@@ -59,7 +59,8 @@ class ProjectController extends Controller
             'status'=>'completed','is_active'=>false,'sort_order'=>Project::max('sort_order')+1,
         ]);
         foreach($workOrder->images as $img){
-            $project->images()->create(['image_path'=>$img->image_path,'image_type'=>['during'=>'progress'][$img->type] ?? $img->type,'caption_th'=>$img->caption,'caption_en'=>$img->caption,'sort_order'=>$img->sort_order]);
+            if(!$copy=\App\Support\PrivatePhotos::publish($img->image_path)) continue;
+            $project->images()->create(['image_path'=>$copy,'image_type'=>['during'=>'progress'][$img->type] ?? $img->type,'caption_th'=>$img->caption,'caption_en'=>$img->caption,'sort_order'=>$img->sort_order]);
         }
         return redirect()->route('admin.projects.edit',$project)->with('success','สร้างผลงานจากใบงานแล้ว กรุณาตรวจข้อมูลและกดเผยแพร่');
     }

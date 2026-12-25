@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\{AttendanceRecord,DailyWorkSummary,Employee,WorkOrder,StaffWarning};
+use App\Support\PrivatePhotos;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
@@ -40,7 +41,7 @@ class AttendanceController extends Controller
         $lateBase = Carbon::parse($date.' 07:30:00');
         $isLate = $now->gt($lateBase);
         $lateMinutes = $isLate ? $lateBase->diffInMinutes($now) : 0;
-        $path = $request->file('check_in_photo')?->store('attendance/checkin','public');
+        $path = $request->file('check_in_photo')?->store('attendance/checkin',PrivatePhotos::DISK);
         AttendanceRecord::create([
             'employee_id'=>$data['employee_id'], 'work_order_id'=>$data['work_order_id'] ?? null, 'work_date'=>$date,
             'check_in_at'=>$now, 'check_in_photo'=>$path, 'check_in_latitude'=>$data['latitude'] ?? null, 'check_in_longitude'=>$data['longitude'] ?? null,
@@ -61,7 +62,7 @@ class AttendanceController extends Controller
             'longitude'=>'nullable|numeric',
             'note'=>'nullable|string|max:1000',
         ]);
-        $path = $request->file('check_out_photo')?->store('attendance/checkout','public');
+        $path = $request->file('check_out_photo')?->store('attendance/checkout',PrivatePhotos::DISK);
         $attendance->update([
             'check_out_at'=>now(), 'check_out_photo'=>$path,
             'check_out_latitude'=>$data['latitude'] ?? null, 'check_out_longitude'=>$data['longitude'] ?? null,
@@ -82,7 +83,7 @@ class AttendanceController extends Controller
             'note'=>'nullable|string|max:1000',
             'weather_stop_photo'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
-        $path = $request->file('weather_stop_photo')?->store('attendance/weather','public');
+        $path = $request->file('weather_stop_photo')?->store('attendance/weather',PrivatePhotos::DISK);
         DailyWorkSummary::updateOrCreate(
             ['employee_id'=>$data['employee_id'],'work_date'=>Carbon::parse($data['work_date'])->toDateString()],
             ['work_order_id'=>$data['work_order_id'] ?? null,'work_unit'=>$data['work_unit'],'day_status'=>$data['day_status'],'reason'=>$data['reason'] ?? null,'note'=>$data['note'] ?? null,'weather_stop_photo'=>$path,'approved_by'=>auth()->id(),'approved_at'=>now()]
