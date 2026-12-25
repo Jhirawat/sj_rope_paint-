@@ -198,6 +198,19 @@ class PayrollTest extends TestCase
         $this->get('/staff/payroll')->assertSee('17.75')->assertSee('1,171.88');
     }
 
+    public function test_on_a_phone_each_figure_of_a_worker_carries_its_own_label(): void
+    {
+        $worker = $this->worker();
+        $this->clock($worker, '2026-12-02', '07:30', '16:30');
+        $page = $this->actingAs($this->admin())->get("/admin/payroll/{$this->period()->id}")->assertOk()->getContent();
+        preg_match('/<tbody>(.*?)<\/tbody>/s', $page, $body);
+        // The heading row is hidden on a phone, so every heading must come back beside its figure.
+        preg_match_all('/<th>(.*?)<\/th>/', $page, $headings);
+        preg_match_all('/data-label="([^"]+)"/', $body[1], $labels);
+        $this->assertSame(array_slice($headings[1], 0, 9), $labels[1]);
+        $this->assertMatchesRegularExpression('/data-label="สุทธิ"[^>]*><strong>500\.00</', $body[1]);
+    }
+
     private function setWage(Employee $worker, float $wage, ?string $from = null)
     {
         return $this->actingAs($this->admin())->put("/admin/staff/{$worker->id}", ['name' => $worker->name, 'employee_type' => 'daily_technician', 'daily_wage' => $wage, 'wage_from' => $from, 'is_active' => 1]);
