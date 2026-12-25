@@ -3,6 +3,7 @@
 @section('content')
 @php
     $en = app()->getLocale()==='en';
+    $phones = \App\Models\SiteSetting::phones();
     $mainLogo = asset('images/sj-v9/sj-logo-main.png').'?v=100';
 @endphp
 <style>
@@ -37,14 +38,15 @@
                 <p class="lead mb-4">{{ $en?'Quality team with real on-site experience. Clear site survey, quotation and professional handover.':'ทีมงานคุณภาพ ผ่านประสบการณ์หน้างานจริง พร้อมสำรวจหน้างานและประเมินราคาอย่างชัดเจน' }}</p>
                 <div class="d-flex gap-3 flex-wrap">
                     <a class="btn btn-sj btn-lg px-4" href="{{ route('quote.form') }}"><i class="fa-solid fa-file-signature"></i>{{ $en?'Request Quotation':'ขอใบเสนอราคา' }}</a>
-                    <a class="btn btn-hero-outline btn-lg px-4" href="tel:0813537779"><i class="fa-solid fa-phone"></i>{{ $en?'Call Now':'โทรเลย' }}</a>
+                    @if($phones)<a class="btn btn-hero-outline btn-lg px-4" href="tel:{{ $phones[0]['tel'] }}"><i class="fa-solid fa-phone"></i>{{ $en?'Call Now':'โทรเลย' }}</a>@endif
                 </div>
             </div>
             <div class="col-lg-5">
                 <div class="hero-info-card">
                     <img src="{{ $mainLogo }}" class="main-logo" alt="SJ Rope Painting">
-                    <div class="hero-info-line"><i class="fa-solid fa-phone"></i><div>081-353-7779 <span class="fw-normal">คุณอิ้ด</span></div></div>
-                    <div class="hero-info-line"><i class="fa-solid fa-phone"></i><div>092-284-5996 <span class="fw-normal">คุณก้อย</span></div></div>
+                    @foreach($phones as $p)
+                    <div class="hero-info-line"><i class="fa-solid fa-phone"></i><div>{{ $p['number'] }} <span class="fw-normal">{{ $en ? ($p['person_en'] ?? $p['label_en'] ?? '') : ($p['person'] ?? $p['label'] ?? '') }}</span></div></div>
+                    @endforeach
                     <div class="hero-info-line"><i class="fa-solid fa-location-dot"></i><div class="hero-address">{{ $en?'1309/15 (Sai Tai), Chonprathan Road, Cha-am, Phetchaburi 76120':'1309/15 (ทรายใต้) ถ.ชลประทาน ต.ชะอำ อ.ชะอำ จ.เพชรบุรี 76120' }}</div></div>
                     <div class="mt-3 pt-2 border-top">
                         <h5 class="fw-bold mb-2"><i class="fa-solid fa-map-pin text-warning"></i> {{ $en?'Service Areas':'พื้นที่บริการ' }}</h5>

@@ -23,7 +23,7 @@ class DatabaseSeeder extends Seeder {
   $painting=Service::where('slug','high-rise-painting')->first(); $repair=Service::where('slug','rope-access-crack-repair')->first();
   Project::updateOrCreate(['slug'=>'condo-exterior-painting-bangkok'], ['service_id'=>$painting?->id,'title_th'=>'ทาสีภายนอกคอนโด 18 ชั้น','title_en'=>'18-storey Condo Exterior Painting','location_th'=>'กรุงเทพมหานคร','location_en'=>'Bangkok','description_th'=>'งานทาสีภายนอกอาคารสูงด้วยระบบโรยตัว พร้อมตรวจเช็กพื้นผิวและเก็บงานละเอียด','description_en'=>'Exterior repainting by rope access with surface inspection and detailed finishing.','status'=>'completed','budget'=>320000,'sort_order'=>1,'is_featured'=>true,'is_active'=>true]);
   Project::updateOrCreate(['slug'=>'hotel-crack-repair-huahin'], ['service_id'=>$repair?->id,'title_th'=>'ซ่อมรอยร้าวผนังโรงแรม','title_en'=>'Hotel Wall Crack Repair','location_th'=>'หัวหิน','location_en'=>'Hua Hin','description_th'=>'ซ่อมรอยแตกร้าวและอุดรอยรั่วซึมผนังภายนอก ลดปัญหาน้ำซึมช่วงฝนตก','description_en'=>'Exterior crack and leak repair for hotel facade.','status'=>'completed','budget'=>95000,'sort_order'=>2,'is_featured'=>true,'is_active'=>true]);
-  $c=Customer::create(['name'=>'คุณสมชาย','phone'=>'0812345678','line_id'=>'sj-demo','email'=>'demo@example.com','address'=>'กรุงเทพมหานคร']);
+  $c=Customer::create(['name'=>'คุณสมชาย','phone'=>'0800000000','line_id'=>'sj-demo','email'=>'demo@example.com','address'=>'กรุงเทพมหานคร']);
   Quotation::create(['quotation_no'=>'SJQ-'.date('Ymd').'-0001','customer_id'=>$c->id,'service_id'=>$painting?->id,'name'=>$c->name,'phone'=>$c->phone,'line_id'=>$c->line_id,'email'=>$c->email,'building_type'=>'คอนโด','floors'=>18,'location'=>'กรุงเทพมหานคร','address'=>'คอนโดตัวอย่าง เขตบางนา กรุงเทพมหานคร','map_link'=>'https://maps.google.com/?q=13.7563,100.5018','latitude'=>13.7563,'longitude'=>100.5018,'budget_range'=>'100,000 - 300,000 บาท','details'=>'ต้องการประเมินราคาทาสีภายนอกอาคาร','status'=>'new']);
   WorkOrder::updateOrCreate(['work_order_no'=>'SJW-'.date('Ymd').'-0001'], ['customer_id'=>$c->id,'service_id'=>$painting?->id,'customer_name'=>$c->name,'phone'=>$c->phone,'line_id'=>$c->line_id,'email'=>$c->email,'address'=>'คอนโดตัวอย่าง เขตบางนา กรุงเทพมหานคร','map_link'=>'https://maps.google.com/?q=13.7563,100.5018','latitude'=>13.7563,'longitude'=>100.5018,'job_type'=>'คอนโด','floors'=>18,'details'=>'ใบงานตัวอย่างสำหรับนัดสำรวจหน้างาน','team_leader'=>'หัวหน้าทีม SJ','status'=>'pending_survey']);
   Testimonial::create(['customer_name'=>'นิติบุคคลคอนโด A','company'=>'Condo A','message_th'=>'ทีมงานตรงเวลา ทำงานปลอดภัย และเก็บงานเรียบร้อยมาก','message_en'=>'On time, safe and very clean handover.','rating'=>5,'is_active'=>true]);
@@ -31,15 +31,10 @@ class DatabaseSeeder extends Seeder {
   $settings=[
    'company_name'=>'บริษัท เอสเจ ทาสีโรยตัว จำกัด',
    'company_name_en'=>'SJ Rope Access Painting Co., Ltd.',
-   'phone'=>'081-353-7779',
    'line_id'=>'@sjrope',
    'facebook'=>'SJ Rope Painting',
    'email'=>'contact@sjrope.test',
    'admin_theme_color'=>'#082B5B','admin_secondary_color'=>'#1E6BFF','admin_accent_color'=>'#F4B400','site_theme_color'=>'#082B5B','site_secondary_color'=>'#1E6BFF','site_accent_color'=>'#F4B400','admin_appearance'=>'light',
-   'contact_phones'=>json_encode([
-     ['label'=>'ฝ่ายขาย','label_en'=>'Sales Department','number'=>'081-353-7779','person'=>'คุณอิ้ด','person_en'=>'Mr. Id'],
-     ['label'=>'ประสานงาน','label_en'=>'Coordinator','number'=>'092-284-5996','person'=>'คุณก้อย','person_en'=>'Ms. Koy']
-   ], JSON_UNESCAPED_UNICODE),
    'social_links'=>json_encode([
      ['name'=>'Facebook','url'=>'https://facebook.com/sjrope'],
      ['name'=>'LINE','url'=>'@sjrope'],
@@ -52,8 +47,8 @@ class DatabaseSeeder extends Seeder {
    'service_area_en'=>'Hua Hin–Cha-am (Primary Area)\nBangkok\nChonburi',
    'logo_path'=>'images/sj-v9/sj-logo-main.png',
    'logo_nav_th_path'=>'images/sj-v9/sj-navbar-logo.png','logo_nav_en_path'=>'images/sj-v9/sj-navbar-logo.png',
-   'favicon_path'=>'images/sj-v9/sj-favicon.png','footer_logo_path'=>'images/sj-v9/sj-footer-logo.png','og_image_path'=>'images/sj-v9/sj-branding-board.png',
-   'quotation_company_info'=>'บริษัท เอสเจ ทาสีโรยตัว จำกัด\n081-353-7779 คุณอิ้ด | 092-284-5996 คุณก้อย\n1309/15 (ทรายใต้) ถ.ชลประทาน ต.ชะอำ อ.ชะอำ จ.เพชรบุรี 76120',
+   'favicon_path'=>'images/sj-v9/sj-favicon.png','footer_logo_path'=>'images/sj-v9/sj-footer-logo.png','og_image_path'=>'images/sj-v9/sj-logo-main.png',
+   'quotation_company_info'=>'บริษัท เอสเจ ทาสีโรยตัว จำกัด\n1309/15 (ทรายใต้) ถ.ชลประทาน ต.ชะอำ อ.ชะอำ จ.เพชรบุรี 76120',
    'quotation_terms'=>'ราคาจริงขึ้นอยู่กับการสำรวจหน้างาน\nทีมงานจะติดต่อกลับเพื่อยืนยันรายละเอียด',
    'hero_title_th'=>'งานทาสีโรยตัว มาตรฐานสูง ปลอดภัย ใส่ใจคุณภาพ','hero_title_en'=>'Rope Access Painting with Safety and Quality Standards',
    'hero_subtitle_th'=>'ทีมงานคุณภาพ ผ่านประสบการณ์หน้างานจริง พร้อมสำรวจหน้างานและประเมินราคาอย่างชัดเจน',
@@ -74,12 +69,12 @@ class DatabaseSeeder extends Seeder {
    ['ช่างกบ','กบ','daily_technician','ช่างรายวัน',$rate500?->id,500],
    ['ช่างชล','ชล','daily_technician','ช่างรายวัน',$rate500?->id,500],
    ['ช่างภูมิ','ภูมิ','head_technician','หัวหน้าช่าง / ผู้สร้างระบบ',$rate550?->id,550],
-   ['ช่างอิ้ด','อิ้ด','owner','หัวหน้าช่าง / เจ้าของกิจการ',$rate550?->id,550],
+   ['ช่างหนึ่ง','หนึ่ง','owner','หัวหน้าช่าง / เจ้าของกิจการ',$rate550?->id,550],
    ['ใบเตย','ใบเตย','helper','ผู้ช่วย / กรรมกร',$rate360?->id,360],
    ['เหมย','เหมย','helper','ผู้ช่วย / กรรมกร',$rate360?->id,360],
-   ['ก้อย','ก้อย','accounting_admin','บัญชี / เลขา / ผู้จัดการ',$rate400?->id,400],
+   ['สอง','สอง','accounting_admin','บัญชี / เลขา / ผู้จัดการ',$rate400?->id,400],
   ];
-  $staffUsernames = ['ดุด'=>'dud','มาร์ค'=>'mark','เวฟ'=>'wave','กบ'=>'kob','ชล'=>'chon','ภูมิ'=>'phum','อิ้ด'=>'id','ใบเตย'=>'baitoey','เหมย'=>'moei','ก้อย'=>'koy'];
+  $staffUsernames = ['ดุด'=>'dud','มาร์ค'=>'mark','เวฟ'=>'wave','กบ'=>'kob','ชล'=>'chon','ภูมิ'=>'phum','หนึ่ง'=>'one','ใบเตย'=>'baitoey','เหมย'=>'moei','สอง'=>'two'];
   foreach($employees as $i=>$e){
    $username = $staffUsernames[$e[1]] ?? ('staff'.($i+1));
    $user = new User(['email'=>'staff'.($i+1).'@sjrope.test','name'=>$e[0],'username'=>$username,'password'=>Str::random(40),'role'=>'staff','is_active'=>true]);
@@ -93,8 +88,8 @@ class DatabaseSeeder extends Seeder {
   PayrollPeriod::firstOrCreate(['start_date'=>$now->copy()->day(16)->toDateString(),'end_date'=>$now->copy()->endOfMonth()->toDateString()], ['name'=>'รอบจ่าย 16-'.$now->copy()->endOfMonth()->day.' '.$now->format('m/Y')]);
   CompanyHoliday::firstOrCreate(['holiday_date'=>'2026-06-03','title_th'=>'วันหยุดนักขัตฤกษ์ตัวอย่าง'], ['title_en'=>'Public holiday example','type'=>'public_holiday','is_active'=>true]);
   CompanyHoliday::firstOrCreate(['holiday_date'=>'2026-06-15','title_th'=>'ปิดรอบจ่าย 1-15'], ['title_en'=>'Payroll closing','type'=>'payroll','is_active'=>true]);
-  $sampleUnitsMay=['ช่างดุด'=>15,'ช่างมาร์ค'=>14,'ช่างเวฟ'=>14,'ช่างกบ'=>13,'ช่างชล'=>14,'ช่างภูมิ'=>15,'ช่างอิ้ด'=>15,'ใบเตย'=>12,'เหมย'=>12,'ก้อย'=>15];
-  $sampleUnitsJun=['ช่างดุด'=>13,'ช่างมาร์ค'=>12,'ช่างเวฟ'=>13,'ช่างกบ'=>11,'ช่างชล'=>12,'ช่างภูมิ'=>13,'ช่างอิ้ด'=>13,'ใบเตย'=>10,'เหมย'=>10,'ก้อย'=>13];
+  $sampleUnitsMay=['ช่างดุด'=>15,'ช่างมาร์ค'=>14,'ช่างเวฟ'=>14,'ช่างกบ'=>13,'ช่างชล'=>14,'ช่างภูมิ'=>15,'ช่างหนึ่ง'=>15,'ใบเตย'=>12,'เหมย'=>12,'สอง'=>15];
+  $sampleUnitsJun=['ช่างดุด'=>13,'ช่างมาร์ค'=>12,'ช่างเวฟ'=>13,'ช่างกบ'=>11,'ช่างชล'=>12,'ช่างภูมิ'=>13,'ช่างหนึ่ง'=>13,'ใบเตย'=>10,'เหมย'=>10,'สอง'=>13];
   foreach(Employee::all() as $emp){
    foreach([['period'=>$pMay,'start'=>'2026-05-16','units'=>$sampleUnitsMay[$emp->name] ?? 10],['period'=>$pJun,'start'=>'2026-06-01','units'=>$sampleUnitsJun[$emp->name] ?? 10]] as $pack){
     $workUnits=$pack['units']; $daily=(float)$emp->daily_wage; $advance= in_array($emp->nickname,['มาร์ค','เวฟ','ใบเตย']) ? 500 : (in_array($emp->nickname,['กบ','ชล']) ? 200 : 0);
@@ -111,10 +106,10 @@ class DatabaseSeeder extends Seeder {
   // V8 ทีมช่าง + ตัวอย่าง KPI + PIN login
   $teamDud = WorkTeam::updateOrCreate(['name'=>'ทีมช่างดุด'], ['foreman_employee_id'=>Employee::where('nickname','ดุด')->value('id'),'color'=>'#0d6efd','is_active'=>true,'sort_order'=>1]);
   $teamPhum = WorkTeam::updateOrCreate(['name'=>'ทีมช่างภูมิ'], ['foreman_employee_id'=>Employee::where('nickname','ภูมิ')->value('id'),'color'=>'#198754','is_active'=>true,'sort_order'=>2]);
-  $teamId = WorkTeam::updateOrCreate(['name'=>'ทีมช่างอิ้ด'], ['foreman_employee_id'=>Employee::where('nickname','อิ้ด')->value('id'),'color'=>'#fd7e14','is_active'=>true,'sort_order'=>3]);
+  $teamId = WorkTeam::updateOrCreate(['name'=>'ทีมช่างหนึ่ง'], ['foreman_employee_id'=>Employee::where('nickname','หนึ่ง')->value('id'),'color'=>'#fd7e14','is_active'=>true,'sort_order'=>3]);
   $teamDud->members()->sync(Employee::whereIn('nickname',['ดุด','มาร์ค','เวฟ'])->pluck('id')->all());
   $teamPhum->members()->sync(Employee::whereIn('nickname',['ภูมิ','กบ','ชล'])->pluck('id')->all());
-  $teamId->members()->sync(Employee::whereIn('nickname',['อิ้ด','ใบเตย','เหมย','ก้อย'])->pluck('id')->all());
+  $teamId->members()->sync(Employee::whereIn('nickname',['หนึ่ง','ใบเตย','เหมย','สอง'])->pluck('id')->all());
   WorkOrder::where('work_order_no','SJW-'.date('Ymd').'-0001')->update(['work_team_id'=>$teamDud->id,'income_amount'=>45000,'labor_cost'=>12000,'material_cost'=>8500,'other_cost'=>1500]);
   $sampleLate = ['มาร์ค'=>4,'กบ'=>3,'เวฟ'=>2,'ชล'=>1];
   $sampleAbsent = ['เวฟ'=>3,'มาร์ค'=>2,'กบ'=>1];

@@ -26,7 +26,7 @@ V8 รวมส่วนแก้ไขจาก V7.1 และฟีเจอ�
 ## บัญชีทดสอบ
 - Admin: `admin@sjrope.test`
 - Staff ตัวอย่าง: `mark`
-- Staff ตัวอย่างอื่น: `dud`, `wave`, `kob`, `chon`, `phum`, `id`, `baitoey`, `moei`, `koy` (รหัสและ PIN สุ่ม แสดงตอนรัน seeder)
+- Staff ตัวอย่างอื่น: `dud`, `wave`, `kob`, `chon`, `phum`, `one`, `baitoey`, `moei`, `two` (รหัสและ PIN สุ่ม แสดงตอนรัน seeder)
 
 ## หมายเหตุ
 ไฟล์นี้ไม่รวม `vendor` ให้รัน `composer install` ก่อนใช้งาน

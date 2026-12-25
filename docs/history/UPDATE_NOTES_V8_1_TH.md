@@ -16,10 +16,10 @@ PIN สุ่ม แสดงตอนรัน seeder
 - `kob`
 - `chon`
 - `phum`
-- `id`
+- `one`
 - `baitoey`
 - `moei`
-- `koy`
+- `two`
 
 ## หลังอัปเดต
 ถ้าเคย migrate แล้วแต่ยัง login ไม่ได้ ให้รัน:

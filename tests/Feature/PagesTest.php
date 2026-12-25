@@ -57,7 +57,7 @@ class PagesTest extends TestCase
             'province' => 'เพชรบุรี', 'district' => 'ชะอำ', 'subdistrict' => 'ชะอำ', 'postcode' => '76120', 'address' => '1 ถนนตัวอย่าง',
         ])->assertOk()->assertSee(Quotation::sole()->quotation_no);
         $this->post('/quote/track', ['quotation_no' => Quotation::sole()->quotation_no, 'phone' => '0800000000'])->assertOk();
-        $this->post('/quote/track', ['quotation_no' => Quotation::sole()->quotation_no, 'phone' => '0899999999'])->assertOk()->assertSee('ไม่พบข้อมูลที่ตรงกัน');
+        $this->post('/quote/track', ['quotation_no' => Quotation::sole()->quotation_no, 'phone' => '0800000009'])->assertOk()->assertSee('ไม่พบข้อมูลที่ตรงกัน');
     }
 
     public function test_staff_pages_open_for_a_worker(): void

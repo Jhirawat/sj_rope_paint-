@@ -16,14 +16,7 @@
         ? asset($heroImagePath)
         : 'https://images.unsplash.com/photo-1504917595217-d4dc5ebe6122?q=80&w=1600&auto=format&fit=crop';
 
-    $phones = json_decode(SiteSetting::get('contact_phones', '[]'), true);
-    if (! is_array($phones) || count($phones) === 0) {
-        $phones = [[
-            'label' => $isEn ? 'Main phone' : 'เบอร์หลัก',
-            'label_en' => 'Main phone',
-            'number' => SiteSetting::get('phone', '081-353-7779'),
-        ]];
-    }
+    $phones = SiteSetting::phones();
 
     $socials = json_decode(SiteSetting::get('social_links', '[]'), true);
     if (! is_array($socials) || count($socials) === 0) {
@@ -35,7 +28,6 @@
         ];
     }
 
-    $mainPhone = $phones[0]['number'] ?? '081-353-7779';
     $company = $isEn
         ? SiteSetting::get('company_name_en', 'SJ Rope Access Painting')
         : SiteSetting::get('company_name', 'SJ ทาสีโรยตัว');
@@ -186,7 +178,7 @@
                     <li class="nav-item"><a class="nav-link" href="{{ route('articles') }}">{{ __('articles') }}</a></li>
                     <li class="nav-item"><a class="nav-link" href="{{ route('contact') }}">{{ __('contact') }}</a></li>
                     <li class="nav-item"><a class="nav-link" href="{{ route('quote.track.form') }}">{{ __('track') }}</a></li>
-                    <li class="nav-item d-none d-lg-block"><a class="btn btn-primary ms-lg-3 rounded-pill px-3" href="tel:0813537779"><i class="fa-solid fa-phone"></i>{{ $isEn ? 'Call Now' : 'โทรเลย' }}</a></li>
+                    @if($phones)<li class="nav-item d-none d-lg-block"><a class="btn btn-primary ms-lg-3 rounded-pill px-3" href="tel:{{ $phones[0]['tel'] }}"><i class="fa-solid fa-phone"></i>{{ $isEn ? 'Call Now' : 'โทรเลย' }}</a></li>@endif
                     <li class="nav-item">
                         <a class="btn btn-sj ms-lg-3" href="{{ route('quote.form') }}">
                             <i class="fa-solid fa-clipboard-list"></i>{{ __('request_quote') }}
@@ -215,9 +207,11 @@
     @yield('content')
 
     <div class="sticky-cta d-flex gap-2">
-        <a class="btn btn-success rounded-pill shadow quick-float" href="tel:{{ preg_replace('/[^0-9+]/', '', $mainPhone) }}">
+        @if($phones)
+        <a class="btn btn-success rounded-pill shadow quick-float" href="tel:{{ $phones[0]['tel'] }}">
             <i class="fa-solid fa-phone"></i> {{ $isEn ? 'Call' : 'โทร' }}
         </a>
+        @endif
         <a class="btn btn-info text-white rounded-pill shadow" href="{{ $lineHref }}" target="_blank" rel="noopener">
             <i class="fa-brands fa-line"></i> LINE
         </a>

@@ -64,8 +64,7 @@ class QuoteLinkController extends Controller
 
     private function closed(?QuoteDocument $quote)
     {
-        $phones = json_decode((string) SiteSetting::get('contact_phones', '[]'), true) ?: [];
 
-        return response()->view('quotes.closed', ['expired' => (bool) $quote, 'phone' => $phones[0]['number'] ?? SiteSetting::get('phone')], $quote ? 410 : 404);
+        return response()->view('quotes.closed', ['expired' => (bool) $quote, 'phone' => SiteSetting::phones()[0]['tel'] ?? null], $quote ? 410 : 404);
     }
 }
