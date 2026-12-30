@@ -39,7 +39,7 @@ class PayrollTest extends TestCase
     {
         $this->actingAs($worker->user);
         $this->travelTo("$date $in");
-        $this->post('/staff/check-in', ['photo' => \Illuminate\Http\UploadedFile::fake()->image('p.jpg', 10, 10)])->assertSessionHasNoErrors();
+        $this->post('/staff/check-in', ['work_order_id'=>'other', 'photo' => \Illuminate\Http\UploadedFile::fake()->image('p.jpg', 10, 10)])->assertSessionHasNoErrors();
         $this->travelTo("$date $out");
         $this->post('/staff/check-out')->assertSessionHasNoErrors();
     }
@@ -327,7 +327,7 @@ class PayrollTest extends TestCase
         $worker = $this->worker('ช่างลืมออก');
         $this->clock($worker, '2026-12-02', '07:30', '12:00');
         $this->travelTo('2026-12-02 13:00');
-        $this->actingAs($worker->user)->post('/staff/check-in', ['photo' => \Illuminate\Http\UploadedFile::fake()->image('p.jpg', 10, 10)]);
+        $this->actingAs($worker->user)->post('/staff/check-in', ['work_order_id'=>'other', 'photo' => \Illuminate\Http\UploadedFile::fake()->image('p.jpg', 10, 10)]);
         $period = $this->period();
         $this->travelTo('2026-12-16 09:00');
         $this->actingAs($this->admin())->get("/admin/payroll/{$period->id}")->assertSeeInOrder(['ยังไม่ได้ลงเวลาออก', 'ช่างลืมออก', '02/12/2026']);
@@ -415,7 +415,7 @@ class PayrollTest extends TestCase
         $this->clock($worker, '2026-12-02', '07:30', '12:00');
         $this->actingAs($this->admin())->post("/admin/payroll/{$period->id}/confirm")->assertSessionHasErrors();
         $this->travelTo('2026-12-02 13:00');
-        $this->actingAs($worker->user)->post('/staff/check-in', ['photo' => \Illuminate\Http\UploadedFile::fake()->image('p.jpg', 10, 10)]);
+        $this->actingAs($worker->user)->post('/staff/check-in', ['work_order_id'=>'other', 'photo' => \Illuminate\Http\UploadedFile::fake()->image('p.jpg', 10, 10)]);
         $this->travelTo('2026-12-16 09:00');
         $this->actingAs($this->admin())->post("/admin/payroll/{$period->id}/confirm")->assertSessionHasErrors();
         $this->assertSame('draft', $period->fresh()->status);

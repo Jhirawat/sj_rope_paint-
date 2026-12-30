@@ -50,7 +50,7 @@ class PrivatePhotosTest extends TestCase
     {
         $worker = $this->worker('one');
         $other = $this->worker('two');
-        $this->actingAs($worker->user)->post('/staff/check-in', ['photo' => $this->photo()])->assertSessionHasNoErrors();
+        $this->actingAs($worker->user)->post('/staff/check-in', ['work_order_id'=>'other', 'photo' => $this->photo()])->assertSessionHasNoErrors();
         $record = AttendanceRecord::sole();
         // MySQL keeps only the date of this column.
         AttendanceRecord::query()->update(['work_date' => today()->toDateString()]);

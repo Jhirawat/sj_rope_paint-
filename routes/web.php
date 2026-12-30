@@ -41,6 +41,7 @@ Route::middleware(['auth','role:staff,admin,super_admin'])->prefix('staff')->nam
  Route::get('pin',[PinController::class,'edit'])->name('pin.edit');
  Route::put('pin',[PinController::class,'update'])->middleware('throttle:10,1')->name('pin.update');
  Route::post('check-in',[StaffPortalController::class,'checkIn'])->name('check-in');
+ Route::post('switch-job',[StaffPortalController::class,'switchJob'])->name('switch-job');
  Route::post('check-out',[StaffPortalController::class,'checkOut'])->name('check-out');
  Route::get('advances',[StaffPortalController::class,'advances'])->name('advances');
  Route::post('advances',[StaffPortalController::class,'requestAdvance'])->name('advances.store');

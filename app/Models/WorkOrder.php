@@ -4,6 +4,29 @@ use Illuminate\Database\Eloquent\Model;
 class WorkOrder extends Model {
     protected $fillable=['work_order_no','quotation_id','quote_document_id','customer_id','service_id','work_team_id','customer_name','phone','line_id','email','address','map_link','latitude','longitude','job_type','floors','details','income_amount','material_cost','labor_cost','other_cost','team_leader','team_members','scheduled_survey_at','start_at','finish_at','accepted_at','status','admin_note','customer_signature_path','foreman_signature_path','inspector_signature_path','last_checkin_at','last_checkin_latitude','last_checkin_longitude'];
     protected $casts=['scheduled_survey_at'=>'datetime','start_at'=>'date','finish_at'=>'date','accepted_at'=>'datetime','last_checkin_at'=>'datetime'];
+    public function segments(){ return $this->hasMany(WorkSegment::class); }
+
+    /** The same list guards both staff pages and clock submissions. A nickname is a name, not a substring or wildcard. */
+    public function scopeOpenFor($query, Employee $employee)
+    {
+        $query->whereNotIn('status', ['completed', 'cancelled']);
+        $teams = $employee->teams()->select('work_teams.id')->getQuery();
+        $nickname = trim((string) $employee->nickname);
+        $roster = [];
+        if ($nickname !== '') {
+            // Match a whole name in the legacy text list; never interpret a nickname as a LIKE pattern.
+            $roster = (clone $query)->whereNotNull('team_members')->pluck('team_members', 'id')
+                ->filter(fn ($names) => in_array($nickname, preg_split('/[\\s,;、]+/u', $names), true))->keys();
+        }
+
+        return $query->where(function ($q) use ($teams, $nickname, $roster) {
+            $q->whereIn('work_team_id', $teams);
+            if ($nickname !== '') {
+                $q->orWhere('team_leader', $nickname)->orWhereIn('id', $roster);
+            }
+        });
+    }
+
     public function quotation(){ return $this->belongsTo(Quotation::class); }
     public function quote(){ return $this->belongsTo(QuoteDocument::class,'quote_document_id'); }
     public function customer(){ return $this->belongsTo(Customer::class); }

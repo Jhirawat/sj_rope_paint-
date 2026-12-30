@@ -8,5 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 class WorkSegment extends Model
 {
     protected $fillable = ['employee_id', 'work_order_id', 'work_date', 'started_at', 'ended_at', 'start_photo', 'end_photo'];
+    public function workOrder(){ return $this->belongsTo(WorkOrder::class); }
+
     protected $casts = ['work_date' => 'date', 'started_at' => 'datetime', 'ended_at' => 'datetime'];
 }

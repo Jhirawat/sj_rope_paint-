@@ -46,6 +46,29 @@ class TimeClock
         });
     }
 
+    /** Compare the open segment under lock so that an old tap cannot move the worker twice. */
+    public static function switchJob(Employee $employee, int $segmentId, ?int $job): void
+    {
+        DB::transaction(function () use ($employee, $segmentId, $job) {
+            $date = today()->toDateString();
+            Payroll::assertOpen($date, $date);
+            Employee::lockForUpdate()->findOrFail($employee->id);
+            $record = AttendanceRecord::where('employee_id', $employee->id)->whereDate('work_date', $date)
+                ->whereNotNull('check_in_at')->whereNull('check_out_at')->lockForUpdate()->first();
+            $current = WorkSegment::where('employee_id', $employee->id)->whereDate('work_date', $date)
+                ->whereNull('ended_at')->lockForUpdate()->first();
+            if (! $record || ! $current || $current->id !== $segmentId || ($current->work_order_id === null ? null : (int) $current->work_order_id) === $job) {
+                throw ValidationException::withMessages(['work_order_id' => 'งานปัจจุบันเปลี่ยนแล้ว กรุณาตรวจสอบอีกครั้ง']);
+            }
+            $at = now();
+            if ($at->lte($current->started_at)) {
+                throw ValidationException::withMessages(['work_order_id' => 'เพิ่งเริ่มช่วงนี้ กรุณารอสักครู่']);
+            }
+            $current->update(['ended_at' => $at]);
+            WorkSegment::create(['employee_id' => $employee->id, 'work_date' => $date, 'started_at' => $at, 'work_order_id' => $job]);
+        });
+    }
+
     public static function stop(AttendanceRecord $record, Carbon $at, array $details = []): void
     {
         DB::transaction(function () use ($record, $at, $details) {
