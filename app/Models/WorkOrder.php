@@ -6,10 +6,15 @@ class WorkOrder extends Model {
     protected $casts=['scheduled_survey_at'=>'datetime','start_at'=>'date','finish_at'=>'date','accepted_at'=>'datetime','last_checkin_at'=>'datetime'];
     public function segments(){ return $this->hasMany(WorkSegment::class); }
 
-    /** The same list guards both staff pages and clock submissions. A nickname is a name, not a substring or wildcard. */
+    /** Jobs this worker may clock in on. */
     public function scopeOpenFor($query, Employee $employee)
     {
-        $query->whereNotIn('status', ['completed', 'cancelled']);
+        return $query->whereNotIn('status', ['completed', 'cancelled'])->assignedTo($employee);
+    }
+
+    /** The same rule guards both staff pages and clock submissions. A nickname is a name, not a substring or wildcard. */
+    public function scopeAssignedTo($query, Employee $employee)
+    {
         $teams = $employee->teams()->select('work_teams.id')->getQuery();
         $nickname = trim((string) $employee->nickname);
         if ($nickname !== '' && Employee::where('nickname', $nickname)->whereKeyNot($employee->id)->exists()) {

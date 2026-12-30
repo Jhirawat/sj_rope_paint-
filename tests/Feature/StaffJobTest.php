@@ -45,7 +45,8 @@ class StaffJobTest extends TestCase
         }
         $this->checkIn([])->assertSessionHasErrors('work_order_id');
         $this->get('/staff')->assertDontSee('PRIVATE-')->assertSee('งานอื่น ไม่มีในรายการ');
-        $this->get('/staff/work-orders')->assertDontSee('PRIVATE-');
+        // Finished jobs of your own stay on the jobs page; someone else's never show.
+        $this->get('/staff/work-orders')->assertSee('PRIVATE-completed')->assertDontSee('PRIVATE-working');
         $this->assertDatabaseCount('work_segments', 0);
         $this->checkIn(['work_order_id'=>$mine->id])->assertSessionHasNoErrors();
         $this->assertEquals($mine->id, WorkSegment::sole()->work_order_id);

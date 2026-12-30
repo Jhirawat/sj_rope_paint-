@@ -108,7 +108,7 @@ class StaffPortalController extends Controller
     public function workOrders()
     {
         $employee=$this->employee(); abort_unless($employee,404);
-        $orders=WorkOrder::openFor($employee)->with('service','workTeam')->latest()->paginate(15);
+        $orders=WorkOrder::assignedTo($employee)->with('service','workTeam')->latest()->paginate(15);
         return view('staff.work-orders', compact('employee','orders'));
     }
     private function currentPeriod(): array
