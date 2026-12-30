@@ -9,4 +9,5 @@
 @else
 <tr><th>กำไรประมาณ (บาท)</th><td class="text-end"><b class="fs-5 {{ $profit['profit']>=0?'text-success':'text-danger' }}">{{ number_format($profit['profit'],2) }}</b></td></tr>
 @endif
-</tbody></table></div>
+</tbody></table>
+@include('admin.work-orders._expenses')</div>

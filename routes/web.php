@@ -4,7 +4,7 @@ use App\Http\Controllers\{PhotoController,QuoteLinkController,ShopController};
 use App\Http\Middleware\PrivateLink;
 use App\Support\PrivatePhotos;
 use App\Http\Controllers\Auth\AuthController;
-use App\Http\Controllers\Admin\{DashboardController,ServiceController,ProjectController,QuotationController,QuoteController,ArticleController,TestimonialController,SettingController,UserController,BackupController,WorkOrderController,StaffController,AttendanceController,AdvancePaymentController,PayrollController,StaffCalendarController,NotificationController,TeamController,OwnerReportController,AuditLogController};
+use App\Http\Controllers\Admin\{DashboardController,ServiceController,ProjectController,QuotationController,QuoteController,ArticleController,TestimonialController,SettingController,UserController,BackupController,WorkOrderController,WorkOrderExpenseController,StaffController,AttendanceController,AdvancePaymentController,PayrollController,StaffCalendarController,NotificationController,TeamController,OwnerReportController,AuditLogController};
 use App\Http\Controllers\Staff\{PinController,StaffPortalController};
 
 Route::get('/language/{locale}',[ShopController::class,'language'])->name('language.switch');
@@ -80,6 +80,12 @@ Route::middleware(['auth','role:admin,super_admin'])->prefix('admin')->name('adm
  Route::post('work-orders/{workOrder}/checkin',[WorkOrderController::class,'checkin'])->name('work-orders.checkin');
  Route::post('work-orders/{workOrder}/sign',[WorkOrderController::class,'sign'])->name('work-orders.sign');
  Route::resource('work-orders',WorkOrderController::class)->except(['create','store']);
+ Route::prefix('work-orders/{workOrder}/expenses')->name('work-orders.expenses.')->scopeBindings()->group(function(){
+  Route::post('/',[WorkOrderExpenseController::class,'store'])->name('store');
+  Route::get('{expense}/edit',[WorkOrderExpenseController::class,'edit'])->name('edit');
+  Route::patch('{expense}',[WorkOrderExpenseController::class,'update'])->name('update');
+  Route::post('{expense}/cancel',[WorkOrderExpenseController::class,'cancel'])->name('cancel');
+ });
  Route::post('work-orders/{workOrder}/create-project',[ProjectController::class,'createFromWorkOrder'])->name('work-orders.create-project');
  Route::resource('articles',ArticleController::class)->except(['show']);
  Route::resource('testimonials',TestimonialController::class)->except(['show']);
