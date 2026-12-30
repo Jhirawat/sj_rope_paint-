@@ -544,4 +544,11 @@ class PayrollTest extends TestCase
         StaffWarning::create(['employee_id' => $worker->id, 'warning_date' => '2026-12-01', 'warning_type' => 'late_3_times', 'title' => 'เดิม', 'deduction_units' => 1]);
         $this->assertEquals(500, $this->line($this->period(), $worker)->net_amount);
     }
+
+    public function test_a_staff_address_without_edit_opens_the_edit_page(): void
+    {
+        $worker = $this->worker();
+        $this->actingAs($this->admin())->get("/admin/staff/{$worker->id}")->assertRedirect(route('admin.staff.edit', $worker));
+        $this->get('/admin/staff/999999')->assertNotFound();
+    }
 }

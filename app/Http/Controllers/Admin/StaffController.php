@@ -33,6 +33,8 @@ class StaffController extends Controller
         AuditTrail::log('create','employees',$employee,[], $employee->toArray(),'เพิ่มพนักงาน');
         return redirect()->route('admin.staff.index')->with('success','เพิ่มพนักงานเรียบร้อยแล้ว'.$this->pinNote($pin));
     }
+    /** There is no separate page to look at a worker, so the bare address opens the form. */
+    public function show(Employee $staff){ return redirect()->route('admin.staff.edit', $staff); }
     public function edit(Employee $staff){ return view('admin.staff.form', ['employee'=>$staff->load('user'),'payRates'=>PayRate::where('is_active', true)->orderBy('sort_order')->get()]); }
     public function update(Request $request, Employee $staff)
     {
