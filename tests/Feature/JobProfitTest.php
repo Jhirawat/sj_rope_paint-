@@ -90,8 +90,25 @@ class JobProfitTest extends TestCase
         $this->assertJob($a, '500.00', '7,000.00');
         $this->assertJob($b, '0.00', '7,500.00');
         $this->approveOvertime($worker);
-        $this->assertJob($a, '550.00', '6,950.00'); // 687.50 for 600 minutes
-        $this->assertJob($b, '137.50', '7,362.50');
+        $this->assertJob($a, '500.00', '7,000.00');
+        $this->assertJob($b, '187.50', '7,312.50');
+    }
+
+    public function test_holiday_pay_and_approved_ot_follow_their_own_jobs_to_the_satang(): void
+    {
+        CompanyHoliday::create(['holiday_date' => self::DAY, 'title_th' => 'หยุด', 'type' => 'company_holiday', 'is_active' => true]);
+        $worker = $this->worker(333.33);
+        [$a, $b] = [$this->job('SJW-A'), $this->job('SJW-B')];
+        $this->clock($worker, $a, '07:30', '16:30');
+        $this->clock($worker, $b, '16:30', '17:00');
+        $this->clock($worker, null, '17:00', '17:30');
+        DailyWorkSummary::create(['employee_id' => $worker->id, 'work_date' => self::DAY, 'day_status' => 'full_day', 'overtime_minutes' => 45]);
+        $days = Payroll::days(self::DAY, self::DAY, $worker->id);
+        $wages = Payroll::labour($days);
+        $this->assertEquals([$a->id => 666.66, $b->id => 62.50, 0 => 31.25], $wages);
+        $this->assertSame(15, $days[$worker->id][self::DAY]['waiting']);
+        $this->assertSame((int) round(Payroll::totals($worker, $days[$worker->id])['gross'] * 100),
+            array_sum(array_map(fn ($pay) => (int) round($pay * 100), $wages)));
     }
 
     public function test_a_holiday_uses_the_holiday_rate(): void

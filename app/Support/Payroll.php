@@ -52,7 +52,7 @@ class Payroll
             (int) $s->work_order_id,
         ])->filter(fn ($s) => $s[1] > $s[0])->sort()->values();
         $regular = $after = $overtime = $done = 0;
-        $jobs = [];
+        $jobs = $jobOvertime = [];
         foreach ($spells as [$from, $to, $job]) {
             $inside = fn (int $a, int $b) => max(0, min($to, $b) - max($from, $done, $a));
             $normal = $inside($rules->start, $rules->end) - $inside(max($rules->breakStart, $rules->start), min($rules->breakEnd, $rules->end));
@@ -62,11 +62,14 @@ class Payroll
             $after += $late;
             $overtime += $paid;
             $jobs[$job] = ($jobs[$job] ?? 0) + $normal + $paid;
+            if ($paid) {
+                $jobOvertime[$job] = ($jobOvertime[$job] ?? 0) + $paid;
+            }
             $done = max($done, $to);
         }
 
         return self::day($holiday ? ['holiday' => $regular, 'holiday_overtime' => $overtime] : ['regular' => $regular, 'overtime' => $overtime],
-            $after - $overtime, $segments->contains('ended_at', null), $jobs);
+            $after - $overtime, $segments->contains('ended_at', null), $jobs) + ['jobOvertime' => $jobOvertime];
     }
 
     /** Adds up one employee's days: minutes of each kind, total, waiting and gross pay in baht. */
@@ -79,20 +82,35 @@ class Payroll
             foreach ($sum as $kind => $minutes) {
                 $sum[$kind] = $minutes + $day[$kind];
             }
-            $satang = (int) round((float) $employee->wageOn($date) * 100);
-            foreach (self::KINDS as $kind) {
-                $parts[$kind] += $satang * $day[$kind] * $rates[$kind];
+            foreach (self::amounts($employee, $date, $day, $rates) as $kind => $amount) {
+                $parts[$kind] += $amount;
             }
         }
-        // Whole numbers all the way; the last fraction of a satang goes to the worker.
-        $sum['gross'] = array_sum(array_map(fn ($part) => intdiv($part + self::DAY * 100 - 1, self::DAY * 100), $parts)) / 100;
+        $sum['gross'] = array_sum(self::satangByKind($parts)) / 100;
 
         return $sum;
     }
 
+    private static function amounts(Employee $employee, string $date, array $day, array $rates): array
+    {
+        $wage = (int) round((float) $employee->wageOn($date) * 100);
+        $parts = [];
+        foreach (self::KINDS as $kind) {
+            $parts[$kind] = $wage * $day[$kind] * $rates[$kind];
+        }
+
+        return $parts;
+    }
+
+    // Whole numbers all the way; the last fraction of a satang goes to the worker.
+    private static function satangByKind(array $parts): array
+    {
+        return array_map(fn ($part) => intdiv($part + self::DAY * 100 - 1, self::DAY * 100), $parts);
+    }
+
     /**
      * Labour of each job in baht: [work_order_id => 187.5, 0 => with no job]. Takes what days() gives.
-     * Each day's pay is shared by paid minutes, and the last share takes what is left, so the shares always add up to that day's pay.
+     * Share each rate separately. The last job of that kind gets the remaining satang.
      */
     public static function labour(array $days): array
     {
@@ -100,13 +118,23 @@ class Payroll
         $satang = [];
         foreach (Employee::with('wages')->findMany(array_keys($days)) as $employee) {
             foreach ($days[$employee->id] as $date => $day) {
-                $pay = (int) round(self::totals($employee, [$date => $day], $rules)['gross'] * 100);
-                $left = $day['total'];
-                foreach (array_filter($day['jobs']) as $job => $minutes) {
-                    $share = intdiv($pay * $minutes, $left);
-                    $satang[$job] = ($satang[$job] ?? 0) + $share;
-                    $pay -= $share;
-                    $left -= $minutes;
+                $parts = self::amounts($employee, $date, $day, $rules->rates);
+                foreach (self::satangByKind($parts) as $kind => $pay) {
+                    $left = $day[$kind];
+                    if (! $left) {
+                        continue;
+                    }
+                    foreach ($day['jobs'] as $job => $total) {
+                        $ot = $day['jobOvertime'][$job] ?? 0;
+                        $minutes = in_array($kind, ['overtime', 'holiday_overtime']) ? $ot : $total - $ot;
+                        if (! $minutes) {
+                            continue;
+                        }
+                        $share = intdiv($pay * $minutes, $left);
+                        $satang[$job] = ($satang[$job] ?? 0) + $share;
+                        $pay -= $share;
+                        $left -= $minutes;
+                    }
                 }
             }
         }
