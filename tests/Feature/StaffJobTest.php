@@ -133,4 +133,36 @@ class StaffJobTest extends TestCase
         $this->post('/staff/switch-job', ['segment_id'=>$id,'work_order_id'=>$b->id])->assertSessionHasErrors('work_date');
         $this->assertNull(WorkSegment::sole()->ended_at);
     }
+
+    public function test_cannot_move_to_a_job_closed_after_the_page_was_opened(): void
+    {
+        $a = $this->order('A');
+        $b = $this->order('B');
+        $this->checkIn(['work_order_id'=>$a->id])->assertSessionHasNoErrors();
+        $record = AttendanceRecord::sole()->getAttributes();
+        $segment = WorkSegment::sole()->getAttributes();
+        $this->travel(5)->minutes();
+        $this->get('/staff')->assertSee('งาน B');
+        foreach (['completed','cancelled'] as $status) {
+            $b->update(['status'=>$status]);
+            $this->post('/staff/switch-job', ['segment_id'=>$segment['id'],'work_order_id'=>$b->id])->assertSessionHasErrors('work_order_id');
+            $this->assertSame($segment, WorkSegment::sole()->getAttributes());
+            $this->assertSame($record, AttendanceRecord::sole()->getAttributes());
+        }
+    }
+
+    public function test_closed_jobs_of_other_workers_never_show_on_staff_pages(): void
+    {
+        $mine = WorkTeam::create(['name'=>'ทีมของฉัน']);
+        $mine->members()->attach($this->worker);
+        $other = WorkTeam::create(['name'=>'ทีมอื่น']);
+        foreach (['completed','cancelled'] as $status) {
+            $this->order("OWN-$status", ['status'=>$status,'team_members'=>null,'work_team_id'=>$mine->id]);
+            $this->order("PRIVATE-TEAM-$status", ['status'=>$status,'team_members'=>null,'work_team_id'=>$other->id]);
+            $this->order("PRIVATE-LEADER-$status", ['status'=>$status,'team_members'=>null,'team_leader'=>'เอกชัย']);
+            $this->order("PRIVATE-MEMBER-$status", ['status'=>$status,'team_members'=>'เอกชัย, บี']);
+        }
+        $this->get('/staff/work-orders')->assertOk()->assertSee('OWN-completed')->assertSee('OWN-cancelled')->assertDontSee('PRIVATE-');
+        $this->get('/staff')->assertOk()->assertDontSee('PRIVATE-');
+    }
 }
