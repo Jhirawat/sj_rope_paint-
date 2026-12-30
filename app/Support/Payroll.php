@@ -299,7 +299,13 @@ class Payroll
     /** Hours worked, for the reports. */
     public static function hoursByEmployee($from, $to): array
     {
-        return array_map(fn ($days) => round(array_sum(array_column($days, 'total')) / 60, 2), self::days($from, $to));
+        return self::hoursOf(self::days($from, $to));
+    }
+
+    /** The same hours, for a page that already has the days. */
+    public static function hoursOf(array $days): array
+    {
+        return array_map(fn ($d) => round(array_sum(array_column($d, 'total')) / 60, 2), $days);
     }
 
     public static function hours(int $minutes): string
