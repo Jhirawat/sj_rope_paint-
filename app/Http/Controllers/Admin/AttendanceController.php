@@ -19,7 +19,7 @@ class AttendanceController extends Controller
             'employees' => Employee::activeOr(AttendanceRecord::whereDate('work_date', $date)->pluck('employee_id')->merge(DailyWorkSummary::whereDate('work_date', $date)->pluck('employee_id')))->orderBy('sort_order')->get(),
             'records' => AttendanceRecord::with('employee','workOrder')->whereDate('work_date', $date)->get()->keyBy('employee_id'),
             'summaries' => DailyWorkSummary::with('employee','workOrder')->whereDate('work_date', $date)->get()->keyBy('employee_id'),
-            'segments' => WorkSegment::whereDate('work_date', $date)->orderBy('started_at')->get()->groupBy('employee_id'),
+            'segments' => WorkSegment::with('workOrder')->whereDate('work_date', $date)->orderBy('started_at')->get()->groupBy('employee_id'),
             'days' => array_map(fn ($d) => $d[Carbon::parse($date)->toDateString()] ?? null, Payroll::days($date, $date)),
             'workOrders' => WorkOrder::whereNotIn('status',['completed','cancelled'])->orderByDesc('id')->get(),
         ]);
@@ -72,7 +72,8 @@ class AttendanceController extends Controller
             'work_order_id'=>'nullable|exists:work_orders,id',
             'work_date'=>'required|date',
             'times'=>'nullable|array|max:10',
-            'times.*.id'=>'nullable|integer',
+            'times.*.id'=>'nullable|integer|distinct',
+            'times.*.work_order_id'=>'nullable|integer|exists:work_orders,id',
             'times.*.start'=>'nullable|date_format:H:i',
             'times.*.end'=>'nullable|date_format:H:i',
             'approve_overtime'=>'nullable|boolean',

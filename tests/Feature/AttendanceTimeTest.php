@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\{AttendanceRecord, AuditLog, Employee, StaffWarning, User, WorkSegment};
+use App\Models\{AttendanceRecord, AuditLog, Employee, StaffWarning, User, WorkOrder, WorkSegment};
 use App\Support\Payroll;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -34,6 +34,32 @@ class AttendanceTimeTest extends TestCase
     private function minutes(string $date): int
     {
         return Payroll::days($date, $date)[$this->worker->id][$date]['total'] ?? 0;
+    }
+
+    public function test_admin_can_assign_each_spell_retroactively_and_leave_the_others_alone(): void
+    {
+        $jobs = collect(['A', 'B'])->map(fn ($n) => WorkOrder::create(['work_order_no'=>"SJ-$n",'customer_name'=>"งาน $n",'phone'=>'0800000000','status'=>'working']));
+        $day = '2026-12-05';
+        $spells = [['start'=>'08:00','end'=>'09:00'], ['start'=>'09:00','end'=>'10:00'], ['start'=>'10:00','end'=>'11:00']];
+        $this->day($day, $spells)->assertSessionHasNoErrors();
+        foreach (WorkSegment::orderBy('started_at')->get() as $i=>$segment) {
+            $spells[$i]['id'] = $segment->id;
+        }
+        $spells[0]['work_order_id'] = $jobs[0]->id;
+        $spells[1]['work_order_id'] = $jobs[1]->id;
+        $this->day($day, $spells)->assertSessionHasNoErrors();
+        $orders = fn () => WorkSegment::orderBy('started_at')->pluck('work_order_id')->all();
+        $this->assertEquals([$jobs[0]->id, $jobs[1]->id, null], $orders());
+        $jobs[1]->update(['status'=>'completed']);
+        $this->get('/admin/attendance?date='.$day)->assertOk()->assertSee('times[2][work_order_id]', false)->assertSee('SJ-B');
+        unset($spells[1]['work_order_id']);
+        $spells[0]['work_order_id'] = '';
+        $this->day($day, $spells)->assertSessionHasNoErrors();
+        $this->assertEquals([null, $jobs[1]->id, null], $orders());
+        $spells[0]['work_order_id'] = $jobs[1]->id;
+        $this->day($day, $spells)->assertSessionHasErrors();
+        $this->assertEquals([null, $jobs[1]->id, null], $orders());
+        $this->assertSame(180, $this->minutes($day));
     }
 
     public function test_a_past_day_is_kept_with_the_time_the_admin_types(): void

@@ -126,7 +126,19 @@ class TimeClock
         $kept = WorkSegment::where('employee_id', $employeeId)->whereDate('work_date', $date)->get()->keyBy('id');
         $record = AttendanceRecord::where('employee_id', $employeeId)->whereDate('work_date', $date)->first();
         foreach ($spells as $t) {
-            $segment = $kept->pull((int) ($t['id'] ?? 0)) ?? new WorkSegment(['employee_id' => $employeeId, 'work_date' => $date, 'work_order_id' => $record?->work_order_id]);
+            $segment = isset($t['id']) ? $kept->pull((int) $t['id']) : null;
+            if (isset($t['id']) && ! $segment) {
+                $fail('ช่วงเวลามีการเปลี่ยนแปลง กรุณาเปิดหน้านี้ใหม่');
+            }
+            $segment ??= new WorkSegment(['employee_id' => $employeeId, 'work_date' => $date, 'work_order_id' => $record?->work_order_id]);
+            // Missing input preserves the old link. Explicitly clearing the selection removes it.
+            if (array_key_exists('work_order_id', $t)) {
+                $job = $t['work_order_id'] === null ? null : (int) $t['work_order_id'];
+                if ($job && $segment->work_order_id != $job && ! WorkOrder::whereKey($job)->whereNotIn('status', ['completed', 'cancelled'])->lockForUpdate()->exists()) {
+                    $fail('เลือกใบงานที่ยังเปิดอยู่');
+                }
+                $segment->work_order_id = $job;
+            }
             $segment->fill(['started_at' => "$date {$t['start']}", 'ended_at' => empty($t['end']) ? null : "$date {$t['end']}"])->save();
         }
         $kept->each->delete();
