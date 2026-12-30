@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\{CompanyHoliday, DailyWorkSummary, Employee, User, WorkOrder};
+use App\Models\{CompanyHoliday, DailyWorkSummary, Employee, User, WorkOrder, WorkSegment};
 use App\Support\Payroll;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -161,6 +161,30 @@ class JobProfitTest extends TestCase
         foreach (["/admin/work-orders/{$job->id}", '/admin/owner-reports'] as $page) {
             $this->assertNotSame(200, $this->get($page)->getStatusCode());
         }
+    }
+
+    public function test_profit_loads_only_the_relevant_employee_dates_but_all_competing_segments_on_them(): void
+    {
+        $person = $this->worker();
+        $other = $this->worker(450, 'ช่างคนอื่น');
+        [$a, $b, $c] = [$this->job('AA'), $this->job('BB'), $this->job('CC')];
+        $this->clock($person, $a, '07:30', '10:00', '2026-12-01');
+        $this->clock($person, $c, '10:00', '12:00', '2026-12-01');
+        $this->clock($other, $c, '08:00', '16:00', '2026-12-01');
+        $this->clock($person, $c, '08:00', '16:00', '2026-12-02');
+        $this->clock($person, null, '16:30', '17:15', '2026-12-03');
+        $this->clock($person, $a, '17:15', '18:15', '2026-12-03');
+        $this->clock($person, $b, '18:15', '19:00', '2026-12-03');
+        DailyWorkSummary::create(['employee_id'=>$person->id, 'work_date'=>'2026-12-03', 'day_status'=>'full_day', 'overtime_minutes'=>120]);
+        $all = Payroll::labour(Payroll::days('2026-12-01', '2026-12-03'));
+        $loaded = [];
+        WorkSegment::retrieved(function ($row) use (&$loaded) {
+            $loaded[] = $row->employee_id.'|'.$row->work_date->toDateString();
+        });
+        $profits = Payroll::profits([$a,$b]);
+        $this->assertEquals($all[$a->id], $profits[$a->id]['labour']);
+        $this->assertEquals($all[$b->id], $profits[$b->id]['labour']);
+        $this->assertSame([$person->id.'|2026-12-01'=>2, $person->id.'|2026-12-03'=>3], array_count_values($loaded));
     }
 
     public function test_the_report_asks_the_database_no_more_when_there_is_more_work(): void

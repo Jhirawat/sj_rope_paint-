@@ -18,15 +18,27 @@ class Payroll
     /** Minutes per employee and day: [employee_id => ['2026-12-01' => ['regular' => 480, ..., 'total', 'waiting', 'open', 'jobs' => [work_order_id => paid minutes, 0 => with no job]]]]. */
     public static function days($from, $to, ?int $employeeId = null): array
     {
-        $rules = new WorkRules;
         $in = fn ($model) => $model::whereDate('work_date', '>=', $from)->whereDate('work_date', '<=', $to)->when($employeeId, fn ($q) => $q->where('employee_id', $employeeId))->get();
+
+        return self::calculateDays($in(WorkSegment::class), $in(DailyWorkSummary::class));
+    }
+
+    private static function calculateDays(Collection $segments, Collection $summaries): array
+    {
+        if ($segments->isEmpty() && $summaries->isEmpty()) {
+            return [];
+        }
+        $rules = new WorkRules;
         $key = fn ($row) => $row->employee_id.'|'.$row->work_date->toDateString();
-        $segments = $in(WorkSegment::class)->groupBy($key);
-        $summaries = $in(DailyWorkSummary::class)->keyBy($key);
+        $segments = $segments->groupBy($key);
+        $summaries = $summaries->keyBy($key);
+        $dates = $segments->keys()->merge($summaries->keys())->unique();
+        $workDates = $dates->map(fn ($pair) => explode('|', $pair)[1])->all();
         $holidays = CompanyHoliday::where('is_active', true)->whereIn('type', ['public_holiday', 'company_holiday'])
-            ->whereDate('holiday_date', '>=', $from)->whereDate('holiday_date', '<=', $to)->get()->map(fn ($h) => $h->holiday_date->toDateString())->flip();
+            ->whereDate('holiday_date', '>=', min($workDates))->whereDate('holiday_date', '<=', max($workDates))
+            ->get()->map(fn ($h) => $h->holiday_date->toDateString())->flip();
         $days = [];
-        foreach ($segments->keys()->merge($summaries->keys())->unique() as $id) {
+        foreach ($dates as $id) {
             [$employee, $date] = explode('|', $id);
             $days[$employee][$date] = isset($segments[$id])
                 ? self::fromClock($segments[$id], (int) ($summaries[$id]->overtime_minutes ?? 0), isset($holidays[$date]), $rules)
@@ -146,9 +158,19 @@ class Payroll
     public static function profits(iterable $orders): array
     {
         $orders = collect($orders);
-        $clock = fn () => WorkSegment::whereIn('work_order_id', $orders->pluck('id'));
-        $clocked = $clock()->distinct()->pluck('work_order_id')->flip();
-        $labour = $clocked->isEmpty() ? [] : self::labour(self::days(Carbon::parse($clock()->min('work_date'))->toDateString(), Carbon::parse($clock()->max('work_date'))->toDateString()));
+        // A different job (or no job) can use up the first approved OT minutes of the same day.
+        // Select employee/date pairs first, then bring back every segment on each of those days once.
+        $clock = WorkSegment::whereIn('work_order_id', $orders->pluck('id'));
+        $clocked = (clone $clock)->distinct()->pluck('work_order_id')->flip();
+        $labour = [];
+        if ($clocked->isNotEmpty()) {
+            $pairs = $clock->select('employee_id', 'work_date')->distinct();
+            $onDays = fn ($model) => $model::joinSub($pairs, 'worked', function ($join) use ($model) {
+                $table = (new $model)->getTable();
+                $join->on("$table.employee_id", '=', 'worked.employee_id')->on("$table.work_date", '=', 'worked.work_date');
+            })->select((new $model)->getTable().'.*')->get();
+            $labour = self::labour(self::calculateDays($onDays(WorkSegment::class), $onDays(DailyWorkSummary::class)));
+        }
 
         return $orders->mapWithKeys(function (WorkOrder $order) use ($clocked, $labour) {
             $typed = ! isset($clocked[$order->id]);
