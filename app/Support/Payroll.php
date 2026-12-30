@@ -2,7 +2,7 @@
 
 namespace App\Support;
 
-use App\Models\{AdvancePayment, AttendanceRecord, CompanyHoliday, DailyWorkSummary, Employee, PayrollAdjustment, PayrollItem, PayrollPeriod, StaffWarning, WorkOrder, WorkSegment};
+use App\Models\{AdvancePayment, AttendanceRecord, CompanyHoliday, DailyWorkSummary, Employee, PayrollAdjustment, PayrollItem, PayrollPeriod, StaffWarning, WorkOrder, WorkOrderExpense, WorkSegment};
 use Illuminate\Support\{Arr, Carbon, Collection};
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -154,7 +154,10 @@ class Payroll
         return array_map(fn ($s) => $s / 100, $satang);
     }
 
-    /** What to show for each of these jobs: [id => ['labour', 'profit', 'note']]. A job nobody clocked in on keeps the labour typed before. */
+    /**
+     * What to show for each of these jobs: [id => ['labour', 'material', 'other', 'profit', 'note']]. A job nobody clocked in on keeps the labour typed before.
+     * 'material' is null until one is entered; 'profit' is then only what is left before material and must not be called profit.
+     */
     public static function profits(iterable $orders): array
     {
         $orders = collect($orders);
@@ -172,11 +175,16 @@ class Payroll
             $labour = self::labour(self::calculateDays($onDays(WorkSegment::class), $onDays(DailyWorkSummary::class)));
         }
 
-        return $orders->mapWithKeys(function (WorkOrder $order) use ($clocked, $labour) {
+        $spent = WorkOrderExpense::active()->whereIn('work_order_id', $orders->pluck('id'))->selectRaw('work_order_id, kind, sum(amount) as total')
+            ->groupBy('work_order_id', 'kind')->get()->groupBy('work_order_id')->map(fn ($rows) => $rows->pluck('total', 'kind')->map(fn ($t) => round((float) $t, 2)));
+
+        return $orders->mapWithKeys(function (WorkOrder $order) use ($clocked, $labour, $spent) {
             $typed = ! isset($clocked[$order->id]);
             $amount = $typed ? (float) $order->labor_cost : ($labour[$order->id] ?? 0.0);
 
-            return [$order->id => ['labour' => $amount, 'profit' => $order->profitAmount($amount), 'note' => ! $typed ? null : ($amount > 0 ? 'กรอกเอง' : 'ยังไม่มีการลงเวลา')]];
+            [$material, $other] = [$spent[$order->id]['material'] ?? null, $spent[$order->id]['other'] ?? 0.0];
+
+            return [$order->id => ['labour' => $amount, 'material' => $material, 'other' => $other, 'profit' => $order->profitAmount($amount, $material + $other), 'note' => ! $typed ? null : ($amount > 0 ? 'กรอกเอง' : 'ยังไม่มีการลงเวลา')]];
         })->all();
     }
 

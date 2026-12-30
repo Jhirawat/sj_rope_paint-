@@ -30,7 +30,10 @@ class JobProfitTest extends TestCase
 
     private function job(string $no, array $more = []): WorkOrder
     {
-        return WorkOrder::create($more + ['work_order_no' => $no, 'customer_name' => 'ลูกค้าตัวอย่าง', 'phone' => '0800000000', 'income_amount' => 10000, 'material_cost' => 2000, 'other_cost' => 500, 'status' => 'working']);
+        $job = WorkOrder::create($more + ['work_order_no' => $no, 'customer_name' => 'ลูกค้าตัวอย่าง', 'phone' => '0800000000', 'income_amount' => 10000, 'status' => 'working']);
+        $job->expenses()->createMany([['kind' => 'material', 'detail' => 'สี', 'amount' => 2000, 'spent_on' => self::DAY], ['kind' => 'other', 'detail' => 'ค่าเดินทาง', 'amount' => 500, 'spent_on' => self::DAY]]);
+
+        return $job;
     }
 
     /** An admin clocks the worker in on a job, or on no job, and out again. */

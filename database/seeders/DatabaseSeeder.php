@@ -110,7 +110,8 @@ class DatabaseSeeder extends Seeder {
   $teamDud->members()->sync(Employee::whereIn('nickname',['ดุด','มาร์ค','เวฟ'])->pluck('id')->all());
   $teamPhum->members()->sync(Employee::whereIn('nickname',['ภูมิ','กบ','ชล'])->pluck('id')->all());
   $teamId->members()->sync(Employee::whereIn('nickname',['หนึ่ง','ใบเตย','เหมย','สอง'])->pluck('id')->all());
-  WorkOrder::where('work_order_no','SJW-'.date('Ymd').'-0001')->update(['work_team_id'=>$teamDud->id,'income_amount'=>45000,'labor_cost'=>12000,'material_cost'=>8500,'other_cost'=>1500]);
+  WorkOrder::where('work_order_no','SJW-'.date('Ymd').'-0001')->update(['work_team_id'=>$teamDud->id,'income_amount'=>45000,'labor_cost'=>12000]);
+  WorkOrder::firstWhere('work_order_no','SJW-'.date('Ymd').'-0001')->expenses()->createMany([['kind'=>'material','detail'=>'สีทาภายนอก','amount'=>8500,'spent_on'=>today()],['kind'=>'other','detail'=>'ค่าเดินทาง','amount'=>1500,'spent_on'=>today()]]);
   $sampleLate = ['มาร์ค'=>4,'กบ'=>3,'เวฟ'=>2,'ชล'=>1];
   $sampleAbsent = ['เวฟ'=>3,'มาร์ค'=>2,'กบ'=>1];
   foreach($sampleLate as $nick=>$count){

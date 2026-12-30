@@ -2,7 +2,7 @@
 namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 class WorkOrder extends Model {
-    protected $fillable=['work_order_no','quotation_id','quote_document_id','customer_id','service_id','work_team_id','customer_name','phone','line_id','email','address','map_link','latitude','longitude','job_type','floors','details','income_amount','material_cost','labor_cost','other_cost','team_leader','team_members','scheduled_survey_at','start_at','finish_at','accepted_at','status','admin_note','customer_signature_path','foreman_signature_path','inspector_signature_path','last_checkin_at','last_checkin_latitude','last_checkin_longitude'];
+    protected $fillable=['work_order_no','quotation_id','quote_document_id','customer_id','service_id','work_team_id','customer_name','phone','line_id','email','address','map_link','latitude','longitude','job_type','floors','details','income_amount','labor_cost','team_leader','team_members','scheduled_survey_at','start_at','finish_at','accepted_at','status','admin_note','customer_signature_path','foreman_signature_path','inspector_signature_path','last_checkin_at','last_checkin_latitude','last_checkin_longitude'];
     protected $casts=['scheduled_survey_at'=>'datetime','start_at'=>'date','finish_at'=>'date','accepted_at'=>'datetime','last_checkin_at'=>'datetime'];
     public function segments(){ return $this->hasMany(WorkSegment::class); }
 
@@ -41,7 +41,8 @@ class WorkOrder extends Model {
     public function service(){ return $this->belongsTo(Service::class); }
     public function workTeam(){ return $this->belongsTo(WorkTeam::class); }
     /** Takes the labour from Payroll::profits(), because labor_cost is only what was typed before clock times existed. */
-    public function profitAmount(float $labour): float { return round((float)$this->income_amount - (float)$this->material_cost - $labour - (float)$this->other_cost, 2); }
+    public function profitAmount(float $labour, float $expenses): float { return round((float)$this->income_amount - $labour - $expenses, 2); }
+    public function expenses(){ return $this->hasMany(WorkOrderExpense::class)->orderBy('spent_on')->orderBy('id'); }
     public function images(){ return $this->hasMany(WorkOrderImage::class)->orderBy('sort_order'); }
     public function statusLogs(){ return $this->hasMany(WorkOrderStatusLog::class)->latest(); }
     public function checkins(){ return $this->hasMany(WorkOrderCheckin::class)->latest(); }
