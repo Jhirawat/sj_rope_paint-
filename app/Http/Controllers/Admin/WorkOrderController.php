@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Support\{Payroll,PrivatePhotos,Quote};
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\{DB,Storage};
 use Illuminate\Support\Str;
 use App\Models\{WorkOrder,WorkOrderImage,WorkOrderStatusLog,WorkOrderCheckin,AdminNotification,Quotation,QuoteDocument,Service};
 
@@ -20,7 +20,16 @@ class WorkOrderController extends Controller
         if($r->filled('delete_images')) WorkOrderImage::whereIn('id',$r->input('delete_images',[]))->where('work_order_id',$workOrder->id)->delete();
         return back()->with('success','บันทึกใบงานแล้ว');
     }
-    public function destroy(WorkOrder $workOrder){ $workOrder->delete(); return redirect()->route('admin.work-orders.index')->with('success','ลบใบงานแล้ว'); }
+    public function destroy(WorkOrder $workOrder){
+        $kept=DB::transaction(function() use($workOrder){
+            // Locked first, so an entry being saved right now is either seen here or refused.
+            $kept=WorkOrder::lockForUpdate()->findOrFail($workOrder->id)->moneyRecords();
+            if(!$kept) $workOrder->delete();
+            return $kept;
+        });
+        if($kept) return redirect()->route('admin.work-orders.edit',$workOrder)->withErrors(['work_order'=>'ลบใบงาน '.$workOrder->work_order_no.' ไม่ได้ เพราะมี'.implode('และ',$kept).' ที่ต้องเก็บไว้ดูย้อนหลัง ให้เปลี่ยนสถานะเป็น "ยกเลิก" แทน']);
+        return redirect()->route('admin.work-orders.index')->with('success','ลบใบงานแล้ว');
+    }
     public function storeFromQuotation(Quotation $quotation){
         // One made the old way, before quotations had their own documents, still opens.
         if($exists=$quotation->workOrder) return redirect()->route('admin.work-orders.show',$exists)->with('success','ใบงานนี้ถูกสร้างไว้แล้ว');

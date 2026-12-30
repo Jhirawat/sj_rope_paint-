@@ -6,6 +6,14 @@ class WorkOrder extends Model {
     protected $casts=['scheduled_survey_at'=>'datetime','start_at'=>'date','finish_at'=>'date','accepted_at'=>'datetime','last_checkin_at'=>'datetime'];
     public function segments(){ return $this->hasMany(WorkSegment::class); }
 
+    /** What money or pay is traced through this job, in Thai. Empty when the job may be deleted. */
+    public function moneyRecords(): array
+    {
+        $time = $this->segments()->exists() || $this->hasMany(AttendanceRecord::class)->exists() || $this->hasMany(DailyWorkSummary::class)->exists();
+
+        return array_keys(array_filter(['รายการค่าใช้จ่าย' => $this->expenses()->exists(), 'เวลาทำงานของช่าง' => $time]));
+    }
+
     /** Jobs this worker may clock in on. */
     public function scopeOpenFor($query, Employee $employee)
     {

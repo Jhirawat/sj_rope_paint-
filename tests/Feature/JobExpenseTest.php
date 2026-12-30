@@ -2,8 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Models\{AuditLog, Employee, User, WorkOrder, WorkOrderExpense};
+use App\Models\{AttendanceRecord, AuditLog, DailyWorkSummary, Employee, User, WorkOrder, WorkOrderExpense, WorkSegment};
 use App\Support\Payroll;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -178,5 +179,54 @@ class JobExpenseTest extends TestCase
         }
         $this->assertDatabaseCount('work_order_expenses', 1);
         $this->assertSame(['7777.00', null], [$entry->refresh()->amount, $entry->cancelled_at]);
+    }
+
+    private function assertKept(WorkOrder $job, string $reason): void
+    {
+        $this->delete("/admin/work-orders/{$job->id}")->assertRedirect("/admin/work-orders/{$job->id}/edit")->assertSessionHasErrors('work_order');
+        $this->get("/admin/work-orders/{$job->id}/edit")->assertOk()->assertSee("ลบใบงาน {$job->work_order_no} ไม่ได้ เพราะมี{$reason}")->assertSee('ให้เปลี่ยนสถานะเป็น "ยกเลิก" แทน');
+        $this->assertModelExists($job);
+    }
+
+    public function test_a_job_with_expenses_even_cancelled_ones_cannot_be_deleted(): void
+    {
+        $job = $this->job();
+        $entry = $job->expenses()->create(['kind' => 'material', 'detail' => 'สี', 'amount' => 100, 'spent_on' => '2026-12-20']);
+        $this->assertKept($job, 'รายการค่าใช้จ่าย');
+        $entry->update(['cancelled_at' => now(), 'cancelled_by_name' => 'แอดมินตัวอย่าง']);
+        $this->assertKept($job, 'รายการค่าใช้จ่าย');
+        $this->assertModelExists($entry);
+    }
+
+    public function test_a_job_with_work_time_cannot_be_deleted(): void
+    {
+        $worker = Employee::create(['name' => 'ช่างสมมติ', 'nickname' => 'เอก', 'daily_wage' => 500, 'is_active' => true]);
+        // Each of these alone is work time; the first two are all that days before clock segments have.
+        foreach ([AttendanceRecord::class, DailyWorkSummary::class, WorkSegment::class] as $i => $model) {
+            $job = $this->job("SJW-$i");
+            $time = $model::create(['employee_id' => $worker->id, 'work_order_id' => $job->id, 'work_date' => '2026-12-21'] + ($model === WorkSegment::class ? ['started_at' => '2026-12-21 08:00'] : []));
+            $this->assertKept($job, 'เวลาทำงานของช่าง');
+            $this->assertSame($job->id, (int) $time->refresh()->work_order_id);
+        }
+        $job->expenses()->create(['kind' => 'other', 'detail' => 'ค่าน้ำมันรถ', 'amount' => 100, 'spent_on' => '2026-12-20']);
+        $this->assertKept($job, 'รายการค่าใช้จ่ายและเวลาทำงานของช่าง');
+    }
+
+    public function test_an_empty_job_can_still_be_deleted(): void
+    {
+        $other = $this->job('SJW-B');
+        $other->expenses()->create(['kind' => 'material', 'detail' => 'สี', 'amount' => 100, 'spent_on' => '2026-12-20']);
+        $job = $this->job();
+        $this->delete("/admin/work-orders/{$job->id}")->assertRedirect('/admin/work-orders')->assertSessionHasNoErrors()->assertSessionHas('success', 'ลบใบงานแล้ว');
+        $this->assertModelMissing($job);
+        $this->assertModelExists($other);
+    }
+
+    public function test_the_database_itself_refuses_to_lose_expenses_with_a_job(): void
+    {
+        $job = $this->job();
+        $job->expenses()->create(['kind' => 'material', 'detail' => 'สี', 'amount' => 100, 'spent_on' => '2026-12-20']);
+        $this->assertThrows(fn () => $job->delete(), QueryException::class);
+        $this->assertDatabaseCount('work_order_expenses', 1);
     }
 }

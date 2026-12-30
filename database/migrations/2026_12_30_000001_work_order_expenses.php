@@ -11,7 +11,7 @@ return new class extends Migration {
         if (! Schema::hasTable('work_order_expenses')) {
             Schema::create('work_order_expenses', function (Blueprint $table) {
                 $table->id();
-                $table->foreignId('work_order_id')->constrained()->cascadeOnDelete();
+                $table->foreignId('work_order_id')->constrained()->restrictOnDelete(); // money is never lost with its job
                 $table->string('kind', 20); // material or other
                 $table->string('detail');
                 $table->decimal('amount', 12, 2);
