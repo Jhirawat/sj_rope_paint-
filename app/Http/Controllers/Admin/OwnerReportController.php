@@ -20,6 +20,7 @@ class OwnerReportController extends Controller
         $rows = $employees->map(function($e) use($hours,$lateCounts,$absentCounts,$advanceTotals){
             return (object)['employee'=>$e,'hours'=>$hours[$e->id]??0,'late_count'=>(int)($lateCounts[$e->id]??0),'absent_count'=>(int)($absentCounts[$e->id]??0),'advance_total'=>(float)($advanceTotals[$e->id]??0),'score'=>100-((int)($lateCounts[$e->id]??0)*2)-((int)($absentCounts[$e->id]??0)*10)];
         });
+        $workOrders = WorkOrder::with('workTeam')->latest()->take(10)->get();
         return view('admin.owner-reports.index', [
             'month'=>$month,'start'=>$start,'end'=>$end,'rows'=>$rows,
             'topHardWorkers'=>$rows->sortByDesc('hours')->take(5),
@@ -27,7 +28,8 @@ class OwnerReportController extends Controller
             'topAbsent'=>$rows->sortByDesc('absent_count')->take(5),
             'topAdvance'=>$rows->sortByDesc('advance_total')->take(5),
             'hallOfFame'=>$rows->filter(fn($r)=>$r->late_count==0 && $r->absent_count==0 && $r->hours>0)->sortByDesc('hours')->take(5),
-            'workOrders'=>WorkOrder::latest()->take(10)->get(),
+            'workOrders'=>$workOrders,'profits'=>Payroll::profits($workOrders),
+            'noJob'=>Payroll::labour(Payroll::days($start,$end))[0] ?? 0,
         ]);
     }
 }

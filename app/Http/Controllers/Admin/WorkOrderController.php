@@ -2,7 +2,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Support\{PrivatePhotos,Quote};
+use App\Support\{Payroll,PrivatePhotos,Quote};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -11,7 +11,7 @@ use App\Models\{WorkOrder,WorkOrderImage,WorkOrderStatusLog,WorkOrderCheckin,Adm
 class WorkOrderController extends Controller
 {
     public function index(){ return view('admin.work-orders.index',['workOrders'=>WorkOrder::with('service')->latest()->paginate(20)]); }
-    public function show(WorkOrder $workOrder){ return view('admin.work-orders.show',['workOrder'=>$workOrder->load('service','quotation','quote.lines','images','statusLogs.user','checkins.user')]); }
+    public function show(WorkOrder $workOrder){ return view('admin.work-orders.show',['workOrder'=>$workOrder->load('service','quotation','quote.lines','images','statusLogs.user','checkins.user'),'profit'=>Payroll::profits([$workOrder])[$workOrder->id]]); }
     public function edit(WorkOrder $workOrder){ return view('admin.work-orders.form',['workOrder'=>$workOrder->load('quote.lines','images','statusLogs.user','checkins.user'),'services'=>Service::orderBy('sort_order')->get()]); }
     public function update(Request $r, WorkOrder $workOrder){
         $oldStatus=$workOrder->status; $data=$this->data($r); $workOrder->update($data);

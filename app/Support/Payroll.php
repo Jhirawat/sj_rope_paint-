@@ -2,7 +2,7 @@
 
 namespace App\Support;
 
-use App\Models\{AdvancePayment, AttendanceRecord, CompanyHoliday, DailyWorkSummary, Employee, PayrollAdjustment, PayrollItem, PayrollPeriod, StaffWarning, WorkSegment};
+use App\Models\{AdvancePayment, AttendanceRecord, CompanyHoliday, DailyWorkSummary, Employee, PayrollAdjustment, PayrollItem, PayrollPeriod, StaffWarning, WorkOrder, WorkSegment};
 use Illuminate\Support\{Arr, Carbon, Collection};
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -15,7 +15,7 @@ class Payroll
     private const DAY = 480; // A day's wage is for eight hours.
     private const STEP = 15;
 
-    /** Minutes per employee and day: [employee_id => ['2026-12-01' => ['regular' => 480, ..., 'total', 'waiting', 'open']]]. */
+    /** Minutes per employee and day: [employee_id => ['2026-12-01' => ['regular' => 480, ..., 'total', 'waiting', 'open', 'jobs' => [work_order_id => paid minutes, 0 => with no job]]]]. */
     public static function days($from, $to, ?int $employeeId = null): array
     {
         $rules = new WorkRules;
@@ -36,42 +36,43 @@ class Payroll
         return $days;
     }
 
-    private static function day(array $minutes, int $waiting = 0, bool $open = false): array
+    private static function day(array $minutes, int $waiting = 0, bool $open = false, ?array $jobs = null): array
     {
         $day = array_merge(array_fill_keys(self::KINDS, 0), $minutes);
 
-        return $day + ['total' => array_sum($day), 'waiting' => $waiting, 'open' => $open];
+        return $day + ['total' => array_sum($day), 'waiting' => $waiting, 'open' => $open, 'jobs' => $jobs ?? [array_sum($day)]];
     }
 
     private static function fromClock(Collection $segments, int $approved, bool $holiday, WorkRules $rules): array
     {
-        // Starts round down and ends round up, both in the worker's favour. Spells that then touch are joined, never counted twice.
+        // Starts round down and ends round up, both in the worker's favour. Where spells then overlap, the earlier one keeps the time, so it is never counted twice.
         $spells = $segments->whereNotNull('ended_at')->filter(fn ($s) => $s->ended_at->gt($s->started_at))->map(fn ($s) => [
             max($rules->start, intdiv(WorkRules::minutes($s->started_at->format('H:i')), self::STEP) * self::STEP),
             intdiv(WorkRules::minutes($s->ended_at->format('H:i')) + self::STEP - 1, self::STEP) * self::STEP,
+            (int) $s->work_order_id,
         ])->filter(fn ($s) => $s[1] > $s[0])->sort()->values();
-        $joined = [];
-        foreach ($spells as [$from, $to]) {
-            $last = count($joined) - 1;
-            if ($last >= 0 && $from <= $joined[$last][1]) {
-                $joined[$last][1] = max($joined[$last][1], $to);
-            } else {
-                $joined[] = [$from, $to];
-            }
+        $regular = $after = $overtime = $done = 0;
+        $jobs = [];
+        foreach ($spells as [$from, $to, $job]) {
+            $inside = fn (int $a, int $b) => max(0, min($to, $b) - max($from, $done, $a));
+            $normal = $inside($rules->start, $rules->end) - $inside(max($rules->breakStart, $rules->start), min($rules->breakEnd, $rules->end));
+            $late = $inside($rules->end, 24 * 60);
+            $paid = min($late, $approved - $overtime); // Approved overtime goes to the earliest minutes.
+            $regular += $normal;
+            $after += $late;
+            $overtime += $paid;
+            $jobs[$job] = ($jobs[$job] ?? 0) + $normal + $paid;
+            $done = max($done, $to);
         }
-        $inside = fn (int $a, int $b) => array_sum(array_map(fn ($s) => max(0, min($s[1], $b) - max($s[0], $a)), $joined));
-        $regular = $inside($rules->start, $rules->end) - $inside(max($rules->breakStart, $rules->start), min($rules->breakEnd, $rules->end));
-        $after = $inside($rules->end, 24 * 60);
-        $overtime = min($after, $approved);
 
         return self::day($holiday ? ['holiday' => $regular, 'holiday_overtime' => $overtime] : ['regular' => $regular, 'overtime' => $overtime],
-            $after - $overtime, $segments->contains('ended_at', null));
+            $after - $overtime, $segments->contains('ended_at', null), $jobs);
     }
 
     /** Adds up one employee's days: minutes of each kind, total, waiting and gross pay in baht. */
-    public static function totals(Employee $employee, array $days): array
+    public static function totals(Employee $employee, array $days, ?WorkRules $rules = null): array
     {
-        $rates = (new WorkRules)->rates;
+        $rates = ($rules ?? new WorkRules)->rates;
         $sum = array_fill_keys([...self::KINDS, 'total', 'waiting'], 0);
         $parts = array_fill_keys(self::KINDS, 0);
         foreach ($days as $date => $day) {
@@ -87,6 +88,46 @@ class Payroll
         $sum['gross'] = array_sum(array_map(fn ($part) => intdiv($part + self::DAY * 100 - 1, self::DAY * 100), $parts)) / 100;
 
         return $sum;
+    }
+
+    /**
+     * Labour of each job in baht: [work_order_id => 187.5, 0 => with no job]. Takes what days() gives.
+     * Each day's pay is shared by paid minutes, and the last share takes what is left, so the shares always add up to that day's pay.
+     */
+    public static function labour(array $days): array
+    {
+        $rules = new WorkRules;
+        $satang = [];
+        foreach (Employee::with('wages')->findMany(array_keys($days)) as $employee) {
+            foreach ($days[$employee->id] as $date => $day) {
+                $pay = (int) round(self::totals($employee, [$date => $day], $rules)['gross'] * 100);
+                $left = $day['total'];
+                foreach (array_filter($day['jobs']) as $job => $minutes) {
+                    $share = intdiv($pay * $minutes, $left);
+                    $satang[$job] = ($satang[$job] ?? 0) + $share;
+                    $pay -= $share;
+                    $left -= $minutes;
+                }
+            }
+        }
+
+        return array_map(fn ($s) => $s / 100, $satang);
+    }
+
+    /** What to show for each of these jobs: [id => ['labour', 'profit', 'note']]. A job nobody clocked in on keeps the labour typed before. */
+    public static function profits(iterable $orders): array
+    {
+        $orders = collect($orders);
+        $clock = fn () => WorkSegment::whereIn('work_order_id', $orders->pluck('id'));
+        $clocked = $clock()->distinct()->pluck('work_order_id')->flip();
+        $labour = $clocked->isEmpty() ? [] : self::labour(self::days(Carbon::parse($clock()->min('work_date'))->toDateString(), Carbon::parse($clock()->max('work_date'))->toDateString()));
+
+        return $orders->mapWithKeys(function (WorkOrder $order) use ($clocked, $labour) {
+            $typed = ! isset($clocked[$order->id]);
+            $amount = $typed ? (float) $order->labor_cost : ($labour[$order->id] ?? 0.0);
+
+            return [$order->id => ['labour' => $amount, 'profit' => $order->profitAmount($amount), 'note' => ! $typed ? null : ($amount > 0 ? 'กรอกเอง' : 'ยังไม่มีการลงเวลา')]];
+        })->all();
     }
 
     /** Works out a draft period again. A period that is no longer a draft keeps the figures it has. */

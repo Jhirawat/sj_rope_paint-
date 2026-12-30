@@ -16,6 +16,7 @@
    <hr><h5>รายละเอียดงาน</h5><p>บริการ: {{ optional($workOrder->service)->title_th }}<br>ประเภทงาน: {{ $workOrder->job_type }}<br>จำนวนชั้น: {{ $workOrder->floors }}<br>หัวหน้าช่าง: {{ $workOrder->team_leader }}</p><p>{!! nl2br(e($workOrder->details)) !!}</p><p><b>หมายเหตุทีมงาน:</b><br>{!! nl2br(e($workOrder->admin_note)) !!}</p>
   </div>
   @include('admin.work-orders._quote')
+  @include('admin.work-orders._profit')
   <div class="card p-4 mb-3"><h5>รูปใบงาน</h5><div class="row g-3">@forelse($workOrder->images as $img)<div class="col-md-3"><img src="{{ route('photos.show',$img->image_path) }}" class="w-100 rounded shadow-sm" style="height:170px;object-fit:cover"><div class="small text-muted">{{ $img->type }}</div></div>@empty<div class="text-muted">ยังไม่มีรูปภาพ</div>@endforelse</div></div>
   <div class="card p-4 mb-3"><h5>ประวัติการเปลี่ยนสถานะ</h5>@forelse($workOrder->statusLogs as $log)<div class="border-bottom py-2"><b>{{ $log->from_status ?: '-' }}</b> → <b>{{ $log->to_status }}</b><div class="small text-muted">{{ $log->created_at?->format('d/m/Y H:i') }} โดย {{ optional($log->user)->name ?: 'System' }}</div><div>{{ $log->note }}</div></div>@empty<div class="text-muted">ยังไม่มีประวัติ</div>@endforelse</div>
  </div>

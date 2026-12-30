@@ -9,7 +9,8 @@ class WorkOrder extends Model {
     public function customer(){ return $this->belongsTo(Customer::class); }
     public function service(){ return $this->belongsTo(Service::class); }
     public function workTeam(){ return $this->belongsTo(WorkTeam::class); }
-    public function profitAmount(): float { return (float)$this->income_amount - (float)$this->material_cost - (float)$this->labor_cost - (float)$this->other_cost; }
+    /** Takes the labour from Payroll::profits(), because labor_cost is only what was typed before clock times existed. */
+    public function profitAmount(float $labour): float { return round((float)$this->income_amount - (float)$this->material_cost - $labour - (float)$this->other_cost, 2); }
     public function images(){ return $this->hasMany(WorkOrderImage::class)->orderBy('sort_order'); }
     public function statusLogs(){ return $this->hasMany(WorkOrderStatusLog::class)->latest(); }
     public function checkins(){ return $this->hasMany(WorkOrderCheckin::class)->latest(); }

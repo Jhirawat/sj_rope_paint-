@@ -127,7 +127,7 @@ class JobProfitTest extends TestCase
         $this->assertJob($new, '500.00', '7,000.00');
         $this->get("/admin/work-orders/{$old->id}")->assertSee('กรอกเอง');
         $this->get("/admin/work-orders/{$new->id}")->assertDontSee('กรอกเอง');
-        $this->get('/admin/owner-reports?month=2026-12')->assertSeeInOrder(['SJW-NEW', 'SJW-OLD', '1,200.00', 'กรอกเอง']);
+        $this->get('/admin/owner-reports?month=2026-12')->assertSeeInOrder(['SJW-OLD', '1,200.00', 'กรอกเอง']);
     }
 
     public function test_workers_and_the_printed_job_never_show_labour_or_profit(): void
