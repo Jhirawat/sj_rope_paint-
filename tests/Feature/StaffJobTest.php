@@ -66,6 +66,13 @@ class StaffJobTest extends TestCase
         $this->assertNull(WorkSegment::sole()->work_order_id);
     }
 
+    public function test_a_shared_nickname_alone_does_not_identify_the_assigned_worker(): void
+    {
+        $this->order('PRIVATE', ['team_leader'=>'เอก']);
+        Employee::create(['name'=>'ช่างอีกคน','nickname'=>'เอก','daily_wage'=>500,'is_active'=>true]);
+        $this->get('/staff')->assertDontSee('PRIVATE');
+    }
+
     public function test_recent_job_first_multiple_choices_no_default_and_one_clock_record(): void
     {
         $a = $this->order('FIRST');

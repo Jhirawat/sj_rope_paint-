@@ -4,7 +4,7 @@
     $choices = $myWorkOrders->keyBy('id');
     $picked = old('work_order_id', $choices->count() < 2 ? ($choices->keys()->first() ?? 'other') : null);
     $label = fn ($order) => $order ? ($order->job_type ?: $order->work_order_no) : 'งานอื่น ไม่มีในรายการ';
-    $summary = fn ($order) => $order->customer_name.' · '.($order->last_worked && \Illuminate\Support\Carbon::parse($order->last_worked)->isYesterday() ? 'ทำล่าสุดเมื่อวาน' : $order->statusText());
+    $summary = fn ($order) => $order->customer_name.' · '.$order->work_order_no.' · '.($order->last_worked && \Illuminate\Support\Carbon::parse($order->last_worked)->isYesterday() ? 'ทำล่าสุดเมื่อวาน' : $order->statusText());
 @endphp
 <style>
 .job-clock { padding: 20px; scroll-margin-block: 80px; }

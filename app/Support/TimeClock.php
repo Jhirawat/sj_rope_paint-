@@ -2,7 +2,7 @@
 
 namespace App\Support;
 
-use App\Models\{AttendanceRecord, DailyWorkSummary, Employee, StaffWarning, WorkSegment};
+use App\Models\{AttendanceRecord, DailyWorkSummary, Employee, StaffWarning, WorkOrder, WorkSegment};
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -10,13 +10,23 @@ use Illuminate\Validation\ValidationException;
 /** The only place that writes clock times. */
 class TimeClock
 {
-    /** Starts a spell of work. A second one on the same day is a restart after a stop. */
-    public static function start(Employee $employee, Carbon $at, array $details = []): AttendanceRecord
+    private static function checkAssignment(Employee $employee, ?int $job): void
     {
-        return DB::transaction(function () use ($employee, $at, $details) {
+        if ($job !== null && ! WorkOrder::whereKey($job)->lockForUpdate()->openFor($employee)->first()) {
+            throw ValidationException::withMessages(['work_order_id'=>'ใบงานนี้ปิดแล้วหรือไม่ได้มอบหมายให้คุณ']);
+        }
+    }
+
+    /** Starts a spell of work. A second one on the same day is a restart after a stop. */
+    public static function start(Employee $employee, Carbon $at, array $details = [], bool $byStaff = false): AttendanceRecord
+    {
+        return DB::transaction(function () use ($employee, $at, $details, $byStaff) {
             $date = $at->toDateString();
             Payroll::assertOpen($date, $date);
-            Employee::lockForUpdate()->find($employee->id);
+            $employee = Employee::lockForUpdate()->findOrFail($employee->id);
+            if ($byStaff) {
+                self::checkAssignment($employee, $details['work_order_id'] ?? null);
+            }
             $record = AttendanceRecord::where('employee_id', $employee->id)->whereDate('work_date', $date)->first();
             $segments = WorkSegment::where('employee_id', $employee->id)->whereDate('work_date', $date)->get();
             if ($at->isFuture()) {
@@ -52,7 +62,8 @@ class TimeClock
         DB::transaction(function () use ($employee, $segmentId, $job) {
             $date = today()->toDateString();
             Payroll::assertOpen($date, $date);
-            Employee::lockForUpdate()->findOrFail($employee->id);
+            $employee = Employee::lockForUpdate()->findOrFail($employee->id);
+            self::checkAssignment($employee, $job);
             $record = AttendanceRecord::where('employee_id', $employee->id)->whereDate('work_date', $date)
                 ->whereNotNull('check_in_at')->whereNull('check_out_at')->lockForUpdate()->first();
             $current = WorkSegment::where('employee_id', $employee->id)->whereDate('work_date', $date)

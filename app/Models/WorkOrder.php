@@ -12,6 +12,9 @@ class WorkOrder extends Model {
         $query->whereNotIn('status', ['completed', 'cancelled']);
         $teams = $employee->teams()->select('work_teams.id')->getQuery();
         $nickname = trim((string) $employee->nickname);
+        if ($nickname !== '' && Employee::where('nickname', $nickname)->whereKeyNot($employee->id)->exists()) {
+            $nickname = ''; // A shared name is not proof of assignment. Use the team only.
+        }
         $roster = [];
         if ($nickname !== '') {
             // Match a whole name in the legacy text list; never interpret a nickname as a LIKE pattern.

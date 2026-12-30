@@ -6,7 +6,7 @@ use App\Models\{Employee,AttendanceRecord,AdvancePayment,PayrollPeriod,PayrollIt
 use App\Support\{Payroll,PrivatePhotos,TimeClock};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Storage;
 
 class StaffPortalController extends Controller
 {
@@ -30,22 +30,18 @@ class StaffPortalController extends Controller
         $absentCount = DailyWorkSummary::where('employee_id',$employee->id)->whereBetween('work_date',[$period['start'],$period['end']])->where('day_status','absent')->count();
         return view('staff.dashboard', compact('employee','attendance','period','advanceTotal','hours','gross','latestAdvances','myWorkOrders','segments','lateCount','absentCount'));
     }
-    private function chosenJob(Request $request, Employee $employee): ?int
+    private function chosenJob(Request $request): ?int
     {
-        $value = $request->validate(['work_order_id'=>['bail','required','regex:/^(other|[1-9][0-9]*)$/D']],
+        $value = $request->validate(['work_order_id'=>['bail','required','max:18','regex:/^(other|[1-9][0-9]*)$/D']],
             ['work_order_id.*'=>'เลือกใบงานหรือเลือกงานอื่นก่อน'])['work_order_id'];
-        if ($value === 'other') return null;
-        $job = WorkOrder::openFor($employee)->whereKey($value)->first();
-        if (! $job) throw ValidationException::withMessages(['work_order_id'=>'ใบงานนี้ปิดแล้วหรือไม่ได้มอบหมายให้คุณ']);
-
-        return $job->id;
+        return $value === 'other' ? null : (int) $value;
     }
 
     public function switchJob(Request $request)
     {
         $employee = $this->employee(); abort_unless($employee, 404);
         $data = $request->validate(['segment_id'=>'required|integer']);
-        TimeClock::switchJob($employee, $data['segment_id'], $this->chosenJob($request, $employee));
+        TimeClock::switchJob($employee, $data['segment_id'], $this->chosenJob($request));
 
         return back()->with('success','ย้ายงานแล้ว เวลาเข้างานเดิมยังอยู่');
     }
@@ -53,11 +49,16 @@ class StaffPortalController extends Controller
     public function checkIn(Request $request)
     {
         $employee = $this->employee(); abort_unless($employee, 404);
-        $job = $this->chosenJob($request, $employee);
+        $job = $this->chosenJob($request);
         $data = $request->validate(['photo'=>'required|image|mimes:jpg,jpeg,png,webp|max:5120','latitude'=>'nullable|numeric','longitude'=>'nullable|numeric','note'=>'nullable|string|max:500']);
         $today = today()->toDateString();
         $path = $request->file('photo')?->store('staff/checkins',PrivatePhotos::DISK);
-        $record = TimeClock::start($employee, now(), ['work_order_id'=>$job,'check_in_photo'=>$path,'check_in_latitude'=>$data['latitude'] ?? null,'check_in_longitude'=>$data['longitude'] ?? null,'note'=>$data['note'] ?? null]);
+        try {
+            $record = TimeClock::start($employee, now(), ['work_order_id'=>$job,'check_in_photo'=>$path,'check_in_latitude'=>$data['latitude'] ?? null,'check_in_longitude'=>$data['longitude'] ?? null,'note'=>$data['note'] ?? null], byStaff: true);
+        } catch (\Throwable $e) {
+            if ($path) Storage::disk(PrivatePhotos::DISK)->delete($path);
+            throw $e;
+        }
         $isLate = $record->wasRecentlyCreated && $record->is_late; $lateMinutes = $record->late_minutes;
         if ($isLate) AdminNotification::create(['type'=>'staff_late','title'=>'พนักงานเข้างานสาย','message'=>$employee->name.' เข้างานสาย '.$lateMinutes.' นาที','url'=>route('admin.attendance.index',['date'=>$today])]);
         return back()->with('success',$isLate ? 'บันทึกเข้างานแล้ว: วันนี้เข้าสาย '.$lateMinutes.' นาที' : 'บันทึกเข้างานเรียบร้อย');
